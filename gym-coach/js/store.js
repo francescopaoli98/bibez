@@ -31,6 +31,8 @@ const DEFAULT = {
   seen: {},                 // cose già viste (guida, primo avvio…)
   luogo: 'palestra',        // 'palestra' | 'casa' (dove ti alleni oggi)
   nextDay: 0,               // indice del prossimo giorno in scheda
+  cardio: [],               // circuiti cardio [{id, nome, on, modalita, intensita, durata, basso, ex, rounds, ...}]
+  corsa: { w: 1, done: {} }, // corsa a intervalli: settimana corrente e sessioni fatte per settimana
   schede: [],               // tutte le schede [{id, nome, tipo:'palestra'|'casa'|'misto', on, plan, next}]
   sel: null,                // id della scheda caricata in S.plan
   planBackup: null,         // scheda prima dell'ultima modifica del coach (per annullare)

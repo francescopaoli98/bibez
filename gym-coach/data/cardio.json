@@ -1,0 +1,317 @@
+{
+ "items": [
+  {
+   "id": "marcia",
+   "nome": "Marcia sul posto",
+   "impatto": "basso",
+   "gruppo": "cardio",
+   "ref": null,
+   "passi": [
+    "Cammina sul posto alzando bene le ginocchia.",
+    "Muovi le braccia come se camminassi veloce.",
+    "Tieni la schiena dritta e respira."
+   ],
+   "consiglio": "Ritmo costante, senza saltelli."
+  },
+  {
+   "id": "ginocchia",
+   "nome": "Ginocchia alte lente",
+   "impatto": "basso",
+   "gruppo": "cardio",
+   "ref": null,
+   "passi": [
+    "Porta un ginocchio verso il petto, poi l'altro.",
+    "Le braccia vanno in direzione opposta alle gambe.",
+    "Un piede resta sempre a terra."
+   ],
+   "consiglio": "Più alte del normale, ma piano: niente salti."
+  },
+  {
+   "id": "squat",
+   "nome": "Squat a corpo libero",
+   "impatto": "basso",
+   "gruppo": "gambe",
+   "ref": "Bodyweight_Squat",
+   "passi": [
+    "Piedi larghi come le spalle, braccia avanti.",
+    "Scendi sedendoti all'indietro, schiena dritta.",
+    "Spingi sui talloni e risali."
+   ],
+   "consiglio": "Scendi solo fin dove stai comodo."
+  },
+  {
+   "id": "affondo",
+   "nome": "Affondi indietro",
+   "impatto": "basso",
+   "gruppo": "gambe",
+   "ref": "Bodyweight_Walking_Lunge",
+   "passi": [
+    "Fai un passo indietro e piega le ginocchia.",
+    "Il ginocchio davanti resta sopra il piede.",
+    "Torna su spingendo sul piede davanti."
+   ],
+   "consiglio": "Tieniti a una sedia se perdi l'equilibrio."
+  },
+  {
+   "id": "stepup",
+   "nome": "Salita sul gradino",
+   "impatto": "basso",
+   "gruppo": "gambe",
+   "ref": "Step-up_with_Knee_Raise",
+   "passi": [
+    "Sali su un gradino o una sedia stabile.",
+    "Porta il ginocchio in alto in cima.",
+    "Scendi piano e cambia gamba."
+   ],
+   "consiglio": "Usa un gradino basso e stabile."
+  },
+  {
+   "id": "ponte",
+   "nome": "Ponte per i glutei",
+   "impatto": "basso",
+   "gruppo": "glutei",
+   "ref": "Butt_Lift_Bridge",
+   "passi": [
+    "Sdraiato, ginocchia piegate, piedi a terra.",
+    "Spingi il bacino verso l'alto.",
+    "Stringi i glutei in cima e scendi piano."
+   ],
+   "consiglio": "Non inarcare la schiena."
+  },
+  {
+   "id": "scalatori",
+   "nome": "Scalatori lenti",
+   "impatto": "basso",
+   "gruppo": "core",
+   "ref": "Mountain_Climbers",
+   "passi": [
+    "Mani a terra, corpo in linea retta.",
+    "Porta un ginocchio verso il petto, poi l'altro.",
+    "Resta stabile, vai piano."
+   ],
+   "consiglio": "Se è troppo, appoggia le mani su una sedia."
+  },
+  {
+   "id": "stepjack",
+   "nome": "Step jack (senza salto)",
+   "impatto": "basso",
+   "gruppo": "cardio",
+   "ref": "Star_Jump",
+   "passi": [
+    "Fai un passo di lato aprendo le braccia in alto.",
+    "Torna al centro e cambia lato.",
+    "Un piede alla volta: niente salto."
+   ],
+   "consiglio": "È il jumping jack gentile."
+  },
+  {
+   "id": "boxe",
+   "nome": "Boxe a vuoto",
+   "impatto": "basso",
+   "gruppo": "cardio",
+   "ref": null,
+   "passi": [
+    "Gambe un po' aperte, ginocchia morbide.",
+    "Tira pugni davanti a te, alternando le braccia.",
+    "Ruota leggermente il busto."
+   ],
+   "consiglio": "Pugni sciolti, non rigidi."
+  },
+  {
+   "id": "laterale",
+   "nome": "Passo laterale veloce",
+   "impatto": "basso",
+   "gruppo": "cardio",
+   "ref": null,
+   "passi": [
+    "Fai due passi di lato verso destra, poi due a sinistra.",
+    "Ginocchia leggermente piegate.",
+    "Le braccia aiutano il ritmo."
+   ],
+   "consiglio": "Veloce ma sempre con un piede a terra."
+  },
+  {
+   "id": "plank",
+   "nome": "Plank",
+   "impatto": "basso",
+   "gruppo": "core",
+   "ref": "Plank",
+   "passi": [
+    "Avambracci a terra, corpo in linea retta.",
+    "Addome contratto, bacino non cala.",
+    "Respira normalmente."
+   ],
+   "consiglio": "In ginocchio se è troppo difficile."
+  },
+  {
+   "id": "superman",
+   "nome": "Superman",
+   "impatto": "basso",
+   "gruppo": "schiena",
+   "ref": "Superman",
+   "passi": [
+    "A pancia in giù, braccia in avanti.",
+    "Alza insieme braccia e gambe.",
+    "Resta un attimo, poi scendi."
+   ],
+   "consiglio": "Alza di poco: basta sentire la schiena."
+  },
+  {
+   "id": "flutter",
+   "nome": "Gambe a forbice",
+   "impatto": "basso",
+   "gruppo": "core",
+   "ref": "Flutter_Kicks",
+   "passi": [
+    "Sdraiato, mani sotto i glutei.",
+    "Alza le gambe e muovile su e giù.",
+    "Schiena ben appoggiata."
+   ],
+   "consiglio": "Se la schiena si stacca, alza le gambe di più."
+  },
+  {
+   "id": "crunchinv",
+   "nome": "Crunch inverso",
+   "impatto": "basso",
+   "gruppo": "core",
+   "ref": "Reverse_Crunch",
+   "passi": [
+    "Sdraiato, ginocchia al petto.",
+    "Solleva il bacino di poco.",
+    "Scendi piano."
+   ],
+   "consiglio": "Movimento piccolo e controllato."
+  },
+  {
+   "id": "pushinc",
+   "nome": "Flessioni su appoggio",
+   "impatto": "basso",
+   "gruppo": "petto",
+   "ref": "Incline_Push-Up",
+   "passi": [
+    "Mani su un tavolo o un divano stabile.",
+    "Scendi con il petto verso l'appoggio.",
+    "Spingi e torna su."
+   ],
+   "consiglio": "Più alto è l'appoggio, più è facile."
+  },
+  {
+   "id": "jack",
+   "nome": "Jumping jack",
+   "impatto": "alto",
+   "gruppo": "cardio",
+   "ref": "Star_Jump",
+   "passi": [
+    "Salta aprendo gambe e braccia.",
+    "Salta di nuovo e richiudi.",
+    "Atterra morbido sulle punte."
+   ],
+   "consiglio": "Atterraggi morbidi, ginocchia piegate."
+  },
+  {
+   "id": "squatsalto",
+   "nome": "Squat con salto",
+   "impatto": "alto",
+   "gruppo": "gambe",
+   "ref": "Freehand_Jump_Squat",
+   "passi": [
+    "Scendi in squat.",
+    "Spingi forte e salta.",
+    "Atterra morbido e ripeti."
+   ],
+   "consiglio": "Solo se le ginocchia sono a posto."
+  },
+  {
+   "id": "ginocchiaveloci",
+   "nome": "Ginocchia alte veloci",
+   "impatto": "alto",
+   "gruppo": "cardio",
+   "ref": null,
+   "passi": [
+    "Corri sul posto portando le ginocchia in alto.",
+    "Braccia che pompano.",
+    "Resta sulle punte dei piedi."
+   ],
+   "consiglio": "Ritmo alto, schiena dritta."
+  },
+  {
+   "id": "scalatoriv",
+   "nome": "Scalatori veloci",
+   "impatto": "alto",
+   "gruppo": "core",
+   "ref": "Mountain_Climbers",
+   "passi": [
+    "Mani a terra, corpo in linea retta.",
+    "Porta le ginocchia al petto veloce.",
+    "Addome sempre contratto."
+   ],
+   "consiglio": "Se perdi la forma, rallenta."
+  }
+ ],
+ "riscaldamento": [
+  {
+   "id": "marcia",
+   "sec": 60
+  },
+  {
+   "id": "ginocchia",
+   "sec": 60
+  },
+  {
+   "id": "stepjack",
+   "sec": 60
+  },
+  {
+   "id": "squat",
+   "sec": 60
+  }
+ ],
+ "defaticamento": [
+  "Standing_Toe_Touches",
+  "Hug_Knees_To_Chest",
+  "Kneeling_Hip_Flexor",
+  "Standing_Gastrocnemius_Calf_Stretch"
+ ],
+ "corsa": {
+  "settimane": [
+   {
+    "w": 1,
+    "corri": 60,
+    "cammina": 120,
+    "n": 8
+   },
+   {
+    "w": 2,
+    "corri": 90,
+    "cammina": 120,
+    "n": 7
+   },
+   {
+    "w": 3,
+    "corri": 120,
+    "cammina": 120,
+    "n": 6
+   },
+   {
+    "w": 4,
+    "corri": 180,
+    "cammina": 120,
+    "n": 5
+   },
+   {
+    "w": 5,
+    "corri": 300,
+    "cammina": 120,
+    "n": 4
+   },
+   {
+    "w": 6,
+    "corri": 480,
+    "cammina": 60,
+    "n": 3
+   }
+  ],
+  "riscaldamento": 300,
+  "defaticamento": 300
+ }
+}

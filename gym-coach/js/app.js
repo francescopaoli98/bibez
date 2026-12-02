@@ -15,6 +15,7 @@ import { initInstall } from './install.js';
 import * as Sal from './salute.js';
 import { viewProgressi } from './progress.js';
 import { remindersCard } from './reminders.js';
+import { loadCardio, viewCardio, playCardio, stopCardio } from './cardio.js';
 import { loadRisveglio, viewRisveglio, viewRisveglioInfo, risvegliPresets, routine, routineMin, autoPreset, presetName, defaultPreset, doneToday, weekMornings, SOLE } from './risveglio.js';
 import * as Chats from './chats.js';
 import { voiceMode, startVoice } from './voice.js';
@@ -63,7 +64,7 @@ const LIVELLI = [['principiante', 'Principiante'], ['intermedio', 'Un po\' di es
 async function boot() {
   applyTheme(); initSound();                      // colori e suoni scelti, subito
   fetch('sw.js').then(r => r.text()).then(t => { APP_VERSION = /VERSION = '([^']+)'/.exec(t)?.[1] || '?'; }).catch(() => {});
-  loadRisveglio();
+  loadRisveglio(); loadCardio();
   try { LIB = await (await fetch('data/exercises.json')).json(); setLib(LIB); }
   catch { render(h('p', { class: 'err' }, 'Impossibile caricare gli esercizi.')); return; }
   if ('serviceWorker' in navigator) {
@@ -125,11 +126,14 @@ function rememberDevice0(r) { if (r?.password) keepSignedIn().catch(() => {}); }
 
 const ROUTES = { oggi: viewOggi, scheda: viewScheda, esercizi: viewEsercizi, coach: viewCoach, progressi: () => viewProgressi({ render, LIB, go }),
                  schede: viewSchede, profilo: viewProfilo, allenamento: viewAllenamento, benvenuto: viewOnboarding, guida: viewGuida,
+                 cardio: (sub, sub2) => viewCardio({ render, go, LIB, sub, sub2 }),
+                 cardioplay: (sub, sub2) => sub === 'corsa' ? playCardio({ render, go, keepAwake, LIB, mode: 'corsa', week: +sub2 || 1 })
+                   : ((S.cardio || []).find(c => c.id === sub) ? playCardio({ render, go, keepAwake, LIB, mode: 'circuito', item: S.cardio.find(c => c.id === sub) }) : go('#/cardio')),
                  risveglio: (preset, day) => preset === 'perche' ? viewRisveglioInfo({ render, go, presetId: day || defaultPreset() }) : viewRisveglio({ render, go, keepAwake, presetId: preset || defaultPreset(), dayIdx: day }) };
-const TAB_OF = { oggi: 'oggi', profilo: 'oggi', progressi: 'progressi', scheda: 'scheda', schede: 'scheda', esercizi: 'scheda', coach: 'coach' };
+const TAB_OF = { oggi: 'oggi', profilo: 'oggi', progressi: 'progressi', scheda: 'scheda', schede: 'scheda', cardio: 'scheda', esercizi: 'scheda', coach: 'coach' };
 
 function route() {
-  closeSheet(); document.body.classList.remove('alba'); if (S.plan) ensureSchede();
+  closeSheet(); document.body.classList.remove('alba'); stopCardio(); if (S.plan) ensureSchede();
   let [name, sub, sub2] = (location.hash.replace(/^#\/?/, '') || 'oggi').split('/');
   if ((!S.profile || !S.plan) && name !== 'benvenuto') return go('#/benvenuto');
   if (!ROUTES[name]) name = 'oggi';
@@ -540,6 +544,16 @@ function livelloTxt(exs) {
   return ['Facile', 'Medio', 'Impegnativo'][Math.min(2, base + big)];
 }
 
+// Cardio e atletica in Oggi: i circuiti attivi con "Inizia", oppure un invito a provarlo
+function cardioCards() {
+  const act = (S.cardio || []).filter(c => c.on);
+  if (!act.length) return [h('a', { class: 'osc', href: '#/cardio', style: 'text-decoration:none;color:inherit' }, tile('kcal', 16),
+    h('div', { class: 'grow' }, h('b', {}, 'Cardio e atletica'), h('span', {}, 'Circuito a casa o corsa a intervalli')), h('span', { class: 'arrow' }, '›'))];
+  return act.map(c => h('div', { class: 'osc' }, tile('kcal', 16),
+    h('div', { class: 'grow' }, h('b', {}, c.nome), h('span', {}, `Cardio · ${c.min} min · ~${c.kcal} kcal`)),
+    h('button', { class: 'btn small', onclick: () => go('#/cardioplay/' + c.id) }, 'Inizia')));
+}
+
 // Le altre schede attive (in parallelo): una riga con il prossimo giorno e "Inizia"
 function otherSchedeCards() {
   return activeSchede().filter(e => e.id !== S.sel).map(e => {
@@ -603,6 +617,7 @@ function viewOggi() {
         startDay(S.nextDay % S.plan.giorni.length, true);
       } }, 'Poco tempo? ', h('b', {}, 'Versione da 15 minuti'))),
     ...(!S.session ? otherSchedeCards() : []),
+    ...(!S.session ? cardioCards() : []),
     new Date().getHours() >= 12 && risvegliCard(),
     h('div', { class: 'card stack' },
       h('div', { class: 'row between' }, h('h3', {}, 'Questa settimana'), h('span', { class: 'muted small' }, `${wk} / ${target}${kcalWeek ? ' · ~' + kcalWeek + ' kcal' : ''}`)),
@@ -657,6 +672,7 @@ function viewScheda() {
         tile(ex.gruppo, 14));
     })),
     h('a', { class: 'coachrow', href: '#/coach' }, tile('coach', 16), h('div', { class: 'grow' }, h('b', {}, 'Vuoi cambiare qualcosa?'), h('span', {}, 'Chiedilo al coach')), h('i', {}, '›')),
+    h('a', { class: 'coachrow', href: '#/cardio', style: 'background:linear-gradient(160deg,rgba(255,154,60,.16),var(--card) 70%);border-color:rgba(255,154,60,.4)' }, tile('kcal', 16), h('div', { class: 'grow' }, h('b', {}, 'Cardio e atletica'), h('span', {}, 'Circuito a casa o corsa a intervalli')), h('i', {}, '›')),
     h('a', { class: 'btn ghost block', href: '#/esercizi' }, 'Tutti gli esercizi'),
     h('div', { style: 'height:72px' }),
     h('div', { class: 'startday' }, h('button', { class: 'btn big block', onclick: () => {

@@ -22,6 +22,8 @@ const SOUNDS = {
   done:    () => { tone(880, 0, 0.12, { gain: 0.07 }); tone(1175, 0.13, 0.2, { gain: 0.07 }); },
   win:     () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.22, { gain: 0.06 })),
   switch:  () => tone(700, 0, 0.06, { gain: 0.04, to: 900 }),
+  tick:    () => tone(880, 0, 0.06, { gain: 0.07 }),
+  go:      () => { tone(1175, 0, 0.16, { gain: 0.09 }); tone(1568, 0.14, 0.22, { gain: 0.09 }); },
 };
 export function play(name) { if (getTheme().sound) { try { SOUNDS[name]?.(); } catch {} } }
 // Vibrazione: Android usa l'API ufficiale. Su iPhone (Safari 17.4 o più recente) Apple non la offre, ma
