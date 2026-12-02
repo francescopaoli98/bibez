@@ -68,6 +68,10 @@ export function icon(name) {
     warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
     finger: '<path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>',
+    cibo: '<path class="f" d="M6 3v7a2 2 0 0 0 4 0V3"/><path d="M8 3v18M17 21V3c-2 1.500-3 4-3 7h3"/>',
+    foto: '<path class="f" d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
+    acqua: '<path class="f" d="M12 3s6 6.500 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/>',
+    diario: '<rect class="f" x="3.500" y="5" width="17" height="15.500" rx="3.500"/><path d="M8 3v4M16 3v4M3.500 10h17"/><path d="M8 14h2M12 14h2M8 17h2"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/>',
   };
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -77,7 +81,7 @@ export function icon(name) {
 }
 
 // Tessera colorata con la scintilla del logo: ogni funzione ha il suo colore
-const TILES = {corsa:['#4ade80','#15803d'],utente:['#60a5fa','#1d4ed8'],risveglio:['#fde047','#f59e0b'],aspetto:['#a6ff2e','#4d9a0a'],promemoria:['#ff9a3c','#e0431f'],sicurezza:['#2dd4bf','#0f766e'],avanzate:['#8d99b0','#3a4658'],trophy:['#fde047','#ca8a04'],gambe:['#2dd4bf','#0f766e'],petto:['#f472b6','#be185d'],schiena:['#60a5fa','#1d4ed8'],spalle:['#fde047','#ca8a04'],braccia:['#a78bfa','#6d28d9'],core:['#ff9a3c','#e0431f'],cardio:['#ff6b6b','#b91c1c'],casa:['#2dd4bf','#0f766e'],palestra:['#818cf8','#4338ca'],tempo:['#38bdf8','#0369a1'],kcal:['#ff9a3c','#e0431f'],peso:['#f472b6','#be185d'],salute:['#ff6b6b','#b91c1c'],pillola:['#a78bfa','#6d28d9'],idea:['#fde047','#ca8a04'],fatto:['#4ade80','#15803d'],aiuto:['#60a5fa','#1d4ed8'],oggi:['#a6ff2e','#4d9a0a'],scheda:['#60a5fa','#1d4ed8'],coach:['#c084fc','#7e22ce'],prog:['#ff9a3c','#e0431f']};
+const TILES = {cibo:['#60a5fa','#1d4ed8'],foto:['#c084fc','#7e22ce'],acqua:['#38bdf8','#0369a1'],diario:['#fb923c','#c2410c'],corsa:['#4ade80','#15803d'],utente:['#60a5fa','#1d4ed8'],risveglio:['#fde047','#f59e0b'],aspetto:['#a6ff2e','#4d9a0a'],promemoria:['#ff9a3c','#e0431f'],sicurezza:['#2dd4bf','#0f766e'],avanzate:['#8d99b0','#3a4658'],trophy:['#fde047','#ca8a04'],gambe:['#2dd4bf','#0f766e'],petto:['#f472b6','#be185d'],schiena:['#60a5fa','#1d4ed8'],spalle:['#fde047','#ca8a04'],braccia:['#a78bfa','#6d28d9'],core:['#ff9a3c','#e0431f'],cardio:['#ff6b6b','#b91c1c'],casa:['#2dd4bf','#0f766e'],palestra:['#818cf8','#4338ca'],tempo:['#38bdf8','#0369a1'],kcal:['#ff9a3c','#e0431f'],peso:['#f472b6','#be185d'],salute:['#ff6b6b','#b91c1c'],pillola:['#a78bfa','#6d28d9'],idea:['#fde047','#ca8a04'],fatto:['#4ade80','#15803d'],aiuto:['#60a5fa','#1d4ed8'],oggi:['#a6ff2e','#4d9a0a'],scheda:['#60a5fa','#1d4ed8'],coach:['#c084fc','#7e22ce'],prog:['#ff9a3c','#e0431f']};
 export function tile(name, size = 20) {
   const [a, b] = TILES[name] || TILES.oggi, s = Math.round(size * 1.7);
   const g = icon(name); g.setAttribute('class', 'glyph'); g.style.setProperty('--g', size + 'px');

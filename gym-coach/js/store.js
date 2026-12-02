@@ -32,6 +32,9 @@ const DEFAULT = {
   luogo: 'palestra',        // 'palestra' | 'casa' (dove ti alleni oggi)
   nextDay: 0,               // indice del prossimo giorno in scheda
   cardio: [],               // circuiti cardio [{id, nome, on, modalita, intensita, durata, basso, ex, rounds, ...}]
+  diario: {},               // cibo e acqua per giorno: {'2026-12-02': {m:[{id,pasto,txt,kcal,p,c,g}], acqua: bicchieri}}
+  prima: [],                // foto e misure «prima/dopo» [{id,date,kg,vita,img}] (restano cifrate sul telefono)
+  giorno: { ora: '17:30' }, // quando compare il riepilogo del giorno
   corsa: { w: 1, done: {} }, // corsa a intervalli: settimana corrente e sessioni fatte per settimana
   schede: [],               // tutte le schede [{id, nome, tipo:'palestra'|'casa'|'misto', on, plan, next}]
   sel: null,                // id della scheda caricata in S.plan

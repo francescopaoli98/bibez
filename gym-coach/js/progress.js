@@ -1,6 +1,7 @@
 // Pagina Progressi: peso corporeo, forza per esercizio, record e storico. Grafici in SVG, senza librerie.
 import { S, save } from './store.js';
 import { h, toast, icon, tile as ttile } from './ui.js';
+import { comboCards } from './diario.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -162,6 +163,7 @@ export function viewProgressi({ render, LIB, go }) {
       h('div', { class: 'row' }, h('div', { class: 'grow' }, inp), h('button', { class: 'btn', onclick: addPeso }, 'Registra')),
       h('p', { class: 'muted small' }, 'Pesati 1 volta a settimana, sempre alla stessa ora. Il peso aggiorna anche calorie e proteine.')),
 
+    ...comboCards(),
     h('div', { class: 'card stack' }, h('h2', { class: 'h2s' }, 'Forza'),
       ids.length ? [exChips,
         lineChart(series.map(s => ({ iso: s.iso, y: strength(s.best), note: s.best.kg ? `Miglior serie: ${s.best.kg} kg × ${s.best.reps}` : `Miglior serie: ${s.best.reps} ripetizioni` })),

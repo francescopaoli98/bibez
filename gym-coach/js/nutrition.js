@@ -14,3 +14,10 @@ export function targets(p) {
   const carb = Math.max(0, Math.round((kcal - prot * 4 - fat * 9) / 4));
   return { kcal, prot, carb, fat, mantenimento: Math.round(tdee / 10) * 10 };
 }
+
+// Calorie "di base" di una giornata senza allenamento (metabolismo basale × 1,2). Si aggiungono quelle degli allenamenti.
+export function basale(p) {
+  if (!p || !(p.peso > 0) || !(p.altezza > 0) || !(p.eta > 0) || !p.sesso) return null;
+  const bmr = 10 * p.peso + 6.25 * p.altezza - 5 * p.eta + (p.sesso === 'uomo' ? 5 : -161);
+  return Math.round(bmr * 1.2 / 10) * 10;
+}

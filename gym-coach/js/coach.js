@@ -4,6 +4,7 @@ import { syncSession } from './training.js';
 import { targets } from './nutrition.js';
 import { topics } from './chats.js';
 import { coachLine } from './salute.js';
+import { coachDiario } from './diario.js';
 
 export function coachSystem(lib) {
   const p = S.profile;
@@ -23,6 +24,8 @@ SCHEDA ATTUALE "${(S.schede || []).find(x => x.id === S.sel)?.nome || 'Scheda'}"
 ${plan}
 
 ${coachLine(p.salute)}
+
+${coachDiario()}
 
 ULTIMI ALLENAMENTI:
 ${rec}

@@ -17,6 +17,7 @@ import { viewProgressi } from './progress.js';
 import { remindersCard } from './reminders.js';
 import { loadCardio, viewCardio, playCardio, stopCardio } from './cardio.js';
 import { loadRisveglio, viewRisveglio, viewRisveglioInfo, risvegliPresets, routine, routineMin, autoPreset, presetName, defaultPreset, doneToday, weekMornings, SOLE } from './risveglio.js';
+import { viewGiorno, viewDiario, viewCibo, viewPrima, giornoCard, cibiCard } from './diario.js';
 import * as Chats from './chats.js';
 import { voiceMode, startVoice } from './voice.js';
 import { coachSystem, parseReply, normChanges, applyChanges, undoChanges, addMemory } from './coach.js';
@@ -126,11 +127,13 @@ function rememberDevice0(r) { if (r?.password) keepSignedIn().catch(() => {}); }
 
 const ROUTES = { oggi: viewOggi, scheda: viewScheda, esercizi: viewEsercizi, coach: viewCoach, progressi: () => viewProgressi({ render, LIB, go }),
                  schede: viewSchede, profilo: viewProfilo, allenamento: viewAllenamento, benvenuto: viewOnboarding, guida: viewGuida,
+                 giorno: () => viewGiorno({ render, go }), diario: () => viewDiario({ render, go }), prima: () => viewPrima({ render, go }),
+                 cibo: (sub) => viewCibo({ render, go, k: /^\d{4}-\d\d-\d\d$/.test(sub || '') ? sub : undefined }),
                  cardio: (sub, sub2) => viewCardio({ render, go, LIB, sub, sub2 }),
                  cardioplay: (sub, sub2) => sub === 'corsa' ? playCardio({ render, go, keepAwake, LIB, mode: 'corsa', week: +sub2 || 1 })
                    : ((S.cardio || []).find(c => c.id === sub) ? playCardio({ render, go, keepAwake, LIB, mode: 'circuito', item: S.cardio.find(c => c.id === sub) }) : go('#/cardio')),
                  risveglio: (preset, day) => preset === 'perche' ? viewRisveglioInfo({ render, go, presetId: day || defaultPreset() }) : viewRisveglio({ render, go, keepAwake, presetId: preset || defaultPreset(), dayIdx: day }) };
-const TAB_OF = { oggi: 'oggi', profilo: 'oggi', progressi: 'progressi', scheda: 'scheda', schede: 'scheda', cardio: 'scheda', esercizi: 'scheda', coach: 'coach' };
+const TAB_OF = { oggi: 'oggi', profilo: 'oggi', progressi: 'progressi', scheda: 'scheda', schede: 'scheda', cardio: 'scheda', esercizi: 'scheda', coach: 'coach', giorno: 'oggi', cibo: 'oggi', diario: 'progressi', prima: 'progressi' };
 
 function route() {
   closeSheet(); document.body.classList.remove('alba'); stopCardio(); if (S.plan) ensureSchede();
@@ -600,6 +603,7 @@ function viewOggi() {
       h('div', {}, h('div', { class: 'eyebrow' }, `${saluto()} · ${oggiTxt()}`), h('h1', { class: 'hi' }, utente() ? 'Ciao ' + utente() : 'Ciao')),
       h('div', { class: 'row', style: 'gap:8px' }, helpBtn('oggi'), gear())),
     ...(!S.session ? reminderCards() : []),
+    !S.session && giornoCard(),
     new Date().getHours() < 12 && risvegliCard(),
     !S.session && luogoSwitch(viewOggi),
     !S.session && homeHint(),
@@ -623,7 +627,7 @@ function viewOggi() {
       h('div', { class: 'row between' }, h('h3', {}, 'Questa settimana'), h('span', { class: 'muted small' }, `${wk} / ${target}${kcalWeek ? ' · ~' + kcalWeek + ' kcal' : ''}`)),
       weekDots(),
       h('p', { class: 'muted small' }, 'Ogni allenamento fatto colora un cerchio.')),
-    nutritionCard(),
+    cibiCard(),
     h('a', { class: 'card row linkcard', href: '#/coach', style: 'gap:14px' },
       tile('salute', 20),
       h('div', { class: 'grow' }, h('h3', {}, 'Ti fa male qualcosa?'), h('p', { class: 'muted small' }, 'Dillo al coach: cambia gli esercizi per te')),
