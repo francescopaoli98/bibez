@@ -617,7 +617,7 @@ function viewOggi() {
     h('div', { class: 'row between' },
       h('div', {}, h('div', { class: 'eyebrow' }, `${saluto()} · ${oggiTxt()}`), h('h1', { class: 'hi' }, utente() ? 'Ciao ' + utente() : 'Ciao')),
       h('div', { class: 'row', style: 'gap:8px' }, helpBtn('oggi'), gear())),
-    !S.session && oraCard(),
+    oraCard(),
     ...(!S.session ? reminderCards() : []),
     !S.session && giornoCard(),
     new Date().getHours() < 12 && risvegliCard(),
