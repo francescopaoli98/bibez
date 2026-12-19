@@ -91,3 +91,24 @@ ${lib}`;
   if (giorni.length < 2) throw new Error('Scheda dell\'IA incompleta.');
   return { nome: String(data.nome || 'Scheda personalizzata'), fonte: 'ia', giorni };
 }
+
+/* ---------- Scheda "Brucia kcal": coppie di esercizi, recuperi corti e finale cardio ---------- */
+// tag = "coppia": si fanno uno dopo l'altro, con poco recupero. Basso impatto: niente salti.
+const E = (id, rip = '12', serie = 3, rec = 30, tag) => ({ id, serie, ripetizioni: rip, recupero: rec, ...(tag ? { tag } : {}) });
+const KCAL_GYM = [
+  ['Giorno A', [E('Leg_Press', '12', 3, 30, 'Coppia 1'), E('Seated_Cable_Rows', '12', 3, 30, 'Coppia 1'), E('Dumbbell_Shoulder_Press', '12', 3, 30, 'Coppia 2'), E('Lying_Leg_Curls', '15', 3, 30, 'Coppia 2'), E('Plank', '40 sec', 2, 30, 'Core'), E('Cable_Crunch', '15', 2, 30, 'Core'), E('Treadmill_Incline_Walk', '10-15 min', 1, 0, 'Finale cardio')]],
+  ['Giorno B', [E('Goblet_Squat', '12', 3, 30, 'Coppia 1'), E('Wide-Grip_Lat_Pulldown', '12', 3, 30, 'Coppia 1'), E('Dumbbell_Bench_Press', '12', 3, 30, 'Coppia 2'), E('Barbell_Hip_Thrust', '12', 3, 30, 'Coppia 2'), E('Side_Bridge', '30 sec', 2, 30, 'Core'), E('Crunches', '15', 2, 30, 'Core'), E('Treadmill_Incline_Walk', '10-15 min', 1, 0, 'Finale cardio')]],
+  ['Giorno C', [E('Hack_Squat', '12', 3, 30, 'Coppia 1'), E('One-Arm_Dumbbell_Row', '12', 3, 30, 'Coppia 1'), E('Incline_Dumbbell_Press', '12', 3, 30, 'Coppia 2'), E('Seated_Leg_Curl', '15', 3, 30, 'Coppia 2'), E('Plank', '40 sec', 2, 30, 'Core'), E('Russian_Twist', '20', 2, 30, 'Core'), E('Elliptical_Trainer', '10-15 min', 1, 0, 'Finale cardio')]],
+];
+const KCAL_HOME = [
+  ['Giorno A', [E('Bodyweight_Squat', '15', 3, 20, 'Giro'), E('Incline_Push-Up', '12', 3, 20, 'Giro'), E('Bodyweight_Walking_Lunge', '12', 3, 20, 'Giro'), E('Superman', '12', 3, 20, 'Giro'), E('Mountain_Climbers', '30 sec', 3, 20, 'Cardio'), E('Plank', '40 sec', 2, 20, 'Core')]],
+  ['Giorno B', [E('Step-up_with_Knee_Raise', '12', 3, 20, 'Giro'), E('Butt_Lift_Bridge', '15', 3, 20, 'Giro'), E('Bench_Dips', '10', 3, 20, 'Giro'), E('Reverse_Crunch', '15', 3, 20, 'Giro'), E('Mountain_Climbers', '30 sec', 3, 20, 'Cardio'), E('Side_Bridge', '30 sec', 2, 20, 'Core')]],
+  ['Giorno C', [E('Bodyweight_Squat', '20', 3, 20, 'Giro'), E('Pushups', '10', 3, 20, 'Giro'), E('Bodyweight_Walking_Lunge', '14', 3, 20, 'Giro'), E('Butt_Lift_Bridge', '15', 3, 20, 'Giro'), E('Flutter_Kicks', '30 sec', 3, 20, 'Core'), E('Plank', '40 sec', 2, 20, 'Core')]],
+];
+export function kcalPlan(tipo, giorni = 3) {
+  const src = tipo === 'casa' ? KCAL_HOME : KCAL_GYM, n = Math.max(2, Math.min(5, giorni || 3));
+  return {
+    nome: tipo === 'casa' ? 'Brucia kcal · casa' : 'Brucia kcal', fonte: 'template',
+    giorni: Array.from({ length: n }, (_, i) => { const [nome, ex] = src[i % src.length]; return { nome: n > src.length && i >= src.length ? `${nome} (bis)` : nome, esercizi: ex.map(x => ({ ...x })) }; }),
+  };
+}

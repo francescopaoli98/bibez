@@ -5,6 +5,10 @@ import { h, icon, tile, openSheet, closeSheet, toast } from './ui.js';
 import { play, buzz } from './sound.js';
 import { confetti } from './fx.js';
 import { risvegliItem } from './risveglio.js';
+import { hasRoom, askRoom } from './schede.js';
+
+// replaceChildren non salta i valori vuoti (false/null): li tolgo io, altrimenti compare il testo "false"
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x => x != null && x !== false && x !== true));
 
 let DATA = { items: [], riscaldamento: [], defaticamento: [], corsa: { settimane: [] } };
 export async function loadCardio() { try { DATA = await (await fetch('data/cardio.json')).json(); } catch {} }
@@ -76,6 +80,45 @@ const fmt = (sec) => { const s = Math.max(0, Math.ceil(sec)); return `${Math.flo
 const txtDur = (s) => s >= 60 ? `${Math.floor(s / 60)}${s % 60 ? '′' + (s % 60) + '″' : '′'}` : `${s}″`;
 export const runLabel = (w) => { const x = settimane().find(z => z.w === w); return x ? `${txtDur(x.corri)} corsa · ${txtDur(x.cammina)} cammino × ${x.n}` : ''; };
 
+/* ---------------- tapis roulant (palestra) ---------------- */
+// Formule ACSM: camminata VO2 = 0,1·v + 1,8·v·pendenza + 3,5; corsa VO2 = 0,2·v + 0,9·v·pendenza + 3,5 (v in m/min). MET = VO2 / 3,5.
+// Così le kcal cambiano con velocità, pendenza, minuti e il TUO peso.
+export const tapisMet = (kmh, inc, corsa) => { const v = kmh * 1000 / 60, g = inc / 100; return ((corsa ? 0.2 * v + 0.9 * v * g : 0.1 * v + 1.8 * v * g) + 3.5) / 3.5; };
+export const TAPIS = {
+  camminata: { leggero: { kmh: 4.5, inc: [3, 4, 5] }, equilibrato: { kmh: 5, inc: [6, 8, 10] }, intenso: { kmh: 5.5, inc: [8, 10, 12] } },
+  corsa: { leggero: { run: [7, 60], walk: [4.5, 120] }, equilibrato: { run: [8, 120], walk: [5, 60] }, intenso: { run: [9, 180], walk: [5, 60] } },
+};
+// A casa: salita e discesa da un gradino (o dalla scala). ACSM: VO2 = 0,35·f + 1,33·1,8·h·f + 3,5 (f = salite al minuto, h = altezza in metri)
+export const GRADINO = 0.2;
+export const stepMet = (f, h = GRADINO) => (0.35 * f + 1.33 * 1.8 * h * f + 3.5) / 3.5;
+export const STEPL = { leggero: [18, 20, 22], equilibrato: [22, 24, 26], intenso: [24, 27, 30] };
+export const terreno = (inc) => inc < 1 ? 'In piano' : inc <= 5 ? 'Salita dolce' : 'Salita decisa';
+const stepT = (tipo, sec, vel, inc, extra = {}) => ({ tipo, sec, vel, inc, met: tapisMet(vel, inc, tipo === 'corri'), tapis: true, ...extra });
+const stepC = (tipo, sec, cad, extra = {}) => ({ tipo, sec, cad, alt: GRADINO, vel: 0, inc: 0, met: stepMet(cad), tapis: true, ...extra });
+export function tapisSteps(c) {
+  const main = Math.max(10, c.durata - 8) * 60;
+  if (c.dove === 'casa') {                                   // gradino: 3 blocchi, ritmo che sale
+    const L = STEPL[c.intensita], per = Math.round(main / 3 / 60) * 60;
+    return [stepC('riscalda', 300, 14), ...L.map((f, i) => stepC('cammina', i === 2 ? main - per * 2 : per, f, { i: i + 1, n: 3 })), stepC('defat', 180, 12)];
+  }
+  const st = [stepT('riscalda', 300, 4, 1)];
+  if (c.tipo === 'camminata') { const L = TAPIS.camminata[c.intensita], per = Math.round(main / 3 / 60) * 60; L.inc.forEach((g, i) => st.push(stepT('cammina', i === 2 ? main - per * 2 : per, L.kmh, g, { i: i + 1, n: 3 }))); }
+  else { const L = TAPIS.corsa[c.intensita], n = Math.max(2, Math.round(main / (L.run[1] + L.walk[1]))); for (let i = 1; i <= n; i++) { st.push(stepT('corri', L.run[1], L.run[0], 1, { i, n })); st.push(stepT('cammina', L.walk[1], L.walk[0], 1, { i, n })); } }
+  st.push(stepT('defat', 180, 3.5, 0));
+  return st;
+}
+export function tapisEstimate(c) {
+  let sec = 0, kc = 0, km = 0;
+  let cyc = 0;
+  for (const s of tapisSteps(c)) { sec += s.sec; kc += kcalOf(s.met, s.sec); km += s.vel * s.sec / 3600; cyc += (s.cad || 0) * s.sec / 60; }
+  return { min: Math.round(sec / 60), kcal: Math.round(kc / 10) * 10, km, salite: Math.round(cyc) };
+}
+const kmh = (v) => String(v).replace('.', ',') + ' km/h';
+const DOVE = { tapis: 'Tapis', casa: 'A casa · gradino', aperto: 'All\'aperto' };
+const tipoTxtT = (c) => c.dove === 'casa' ? 'salita e discesa dal gradino' : c.tipo === 'camminata' ? (c.dove === 'aperto' ? 'camminata con salite' : 'camminata inclinata') : 'corsa a intervalli';
+export const cardioSub = (c) => c.kind === 'tapis' ? `${DOVE[c.dove || 'tapis']} · ${tipoTxtT(c)} · ${IMPEGNO[c.intensita].t} · ${c.min} min`
+  : `${c.min} min · ${IMPEGNO[c.intensita].t} · ${c.modalita === 'tempo' ? 'a tempo' : 'a ripetizioni'}`;
+
 /* ---------------- immagini ---------------- */
 const imgsOf = (it, LIB) => (it?.ref ? LIB.find(e => e.id === it.ref)?.img : null) || it?.img || null;
 const exMedia = (it, LIB, big = false) => {
@@ -99,7 +142,7 @@ export function viewCardio({ render, go, LIB, sub, sub2 }) {
     const root = h('div', { class: 'stack' });
     const draw = () => {
       const chips = (arr, cur, on) => h('div', { class: 'chips' }, arr.map(([v, t]) => h('button', { class: 'chip lg' + (cur === v ? ' on' : ''), onclick: () => { on(v); draw(); } }, t)));
-      root.replaceChildren(
+      put(root, 
         h('div', { class: 'lbl2' }, 'COME VUOI CONTARE'),
         ...[['tempo', 'A tempo', '40 secondi di lavoro, 20 di riposo. Ti guida il timer.', 'tempo'], ['rip', 'A ripetizioni', '12 ripetizioni, poi tocchi ✓. Vai al tuo ritmo.', 'fatto']].map(([v, t, s, ic]) =>
           h('button', { class: 'md' + (f.modalita === v ? ' on' : ''), onclick: () => { f.modalita = v; draw(); } }, tile(ic, 16), h('div', {}, h('b', {}, t), h('span', {}, s)))),
@@ -117,17 +160,72 @@ export function viewCardio({ render, go, LIB, sub, sub2 }) {
         h('label', { class: 'field' }, 'Nome (se vuoi)', h('input', { type: 'text', maxlength: 30, placeholder: 'Circuito del mattino', value: f.nome, oninput: e => f.nome = e.target.value })),
         h('button', { class: 'btn big block', onclick: () => {
           const c = buildCircuit(f), id = 'c' + Date.now().toString(36), e = estimate(c);
-          (S.cardio ||= []).push({ id, kind: 'circuito', on: true, nome: (f.nome || '').trim() || `Circuito ${c.durata} min`, ...c, kcal: e.kcal, min: e.min });
-          save(); toast('Circuito pronto! 💪'); go('#/cardio/dettaglio/' + id);
+          (S.cardio ||= []).push({ id, kind: 'circuito', on: hasRoom(), nome: (f.nome || '').trim() || `Circuito ${c.durata} min`, ...c, kcal: e.kcal, min: e.min });
+          save(); toast(hasRoom() || S.cardio.at(-1).on ? 'Circuito pronto! 💪' : 'Circuito creato, ma spento: hai già 2 attive (accendilo da Le tue schede)', 5000); go('#/cardio/dettaglio/' + id);
         } }, 'Crea il circuito'));
     };
     draw();
     return render(back('#/cardio', 'Circuito a casa', 'Esercizi a corpo libero, senza attrezzi'), root);
   }
 
+  /* --- tapis: nuova sessione --- */
+  if (sub === 'tapis') {
+    const f = { dove: 'tapis', tipo: 'camminata', intensita: 'equilibrato', durata: 30, nome: '' };
+    const root = h('div', { class: 'stack' });
+    const draw = () => {
+      const chips = (arr, cur, on) => h('div', { class: 'chips' }, arr.map(([v, t]) => h('button', { class: 'chip lg' + (cur === v ? ' on' : ''), onclick: () => { on(v); draw(); } }, t)));
+      const est = (o) => tapisEstimate({ ...f, ...o });
+      const mid = f.dove === 'casa' ? stepMet(STEPL[f.intensita][1]) : tapisMet(TAPIS.camminata[f.intensita].kmh, TAPIS.camminata[f.intensita].inc[1], false);
+      const per10 = Math.round(kcalOf(mid, 600) / 5) * 5;
+      put(root, 
+        h('div', { class: 'lbl2' }, 'DOVE'),
+        chips([['tapis', 'Tapis (palestra)'], ['casa', 'A casa'], ['aperto', 'All\'aperto']], f.dove, v => { f.dove = v; if (v !== 'tapis') f.tipo = 'camminata'; }),
+        f.dove === 'casa' && h('div', { class: 'tipb' }, tile('idea', 14), h('span', {}, 'Sali e scendi da un ', h('b', {}, 'gradino stabile o dalle scale'), ` (circa 20 cm). Un metronomo a beep ti dà il ritmo. Stesso effetto della salita, senza tapis.`)),
+        f.dove === 'aperto' && h('div', { class: 'tipb' }, tile('idea', 14), h('span', {}, 'Cammina a passo svelto e cerca ', h('b', {}, 'salite'), ' (strada, collina, rampa): l\'app ti dice quando cercare una salita dolce o decisa. Niente GPS, conta il tempo.')),
+        f.dove === 'tapis' && h('div', { class: 'lbl2' }, 'COSA VUOI FARE'),
+        ...(f.dove === 'tapis' ? [['camminata', 'Camminata inclinata', 'Cammini veloce con la pendenza che sale. Brucia tanto, senza urti.', 'salute'], ['corsa', 'Corsa a intervalli', 'Corri e cammini a turno, ritmo da chiacchiera.', 'corsa']].map(([v, t, sx, ic]) =>
+          h('button', { class: 'md' + (f.tipo === v ? ' on' : ''), onclick: () => { f.tipo = v; draw(); } }, tile(ic, 16), h('div', {}, h('b', {}, t), h('span', {}, sx)))) : []),
+        f.dove === 'tapis' && f.tipo === 'corsa' && defaultLowImpact() && h('div', { class: 'tipb' }, tile('salute', 14), h('span', {}, `Con ${peso()} kg la `, h('b', {}, 'camminata inclinata'), ' è più gentile con ginocchia e schiena e brucia quasi quanto correre. La corsa va bene a piccoli intervalli.')),
+        h('div', { class: 'lbl2' }, `QUANTO IMPEGNO · ${f.durata} minuti`),
+        ...Object.entries(IMPEGNO).map(([k, im]) => { const L = f.dove === 'casa' ? null : f.tipo === 'camminata' ? TAPIS.camminata[k] : TAPIS.corsa[k];
+          return h('button', { class: 'int' + (f.intensita === k ? ' on' : ''), onclick: () => { f.intensita = k; draw(); } },
+            tile(k === 'leggero' ? 'tempo' : k === 'equilibrato' ? 'kcal' : 'salute', 16),
+            h('div', { class: 'grow' }, h('b', {}, im.t), h('span', {}, f.dove === 'casa' ? `${STEPL[k][0]}→${STEPL[k][2]} salite al minuto` : f.dove === 'aperto' ? `passo ${kmh(L.kmh)} · salite sempre più decise` : f.tipo === 'camminata' ? `${kmh(L.kmh)} · pendenza ${L.inc[0]}→${L.inc[2]}%` : `corri a ${kmh(L.run[0])} · cammini a ${kmh(L.walk[0])}`)),
+            h('em', {}, '~' + est({ intensita: k }).kcal, h('small', {}, 'kcal'))); }),
+        h('p', { class: 'muted small' }, `Stima per ${peso()} kg, calcolata da ritmo, pendenza e minuti. Ogni 10 minuti in più: circa +${per10} kcal.`),
+        h('div', { class: 'lbl2' }, 'DURATA'), chips([[20, '20 min'], [30, '30 min'], [40, '40 min'], [50, '50 min'], [60, '60 min']], f.durata, v => f.durata = v),
+        h('div', { class: 'tipb' }, tile('idea', 14), h('span', {}, f.dove === 'tapis' ? 'Imposta sul tapis i valori che vedi a schermo. Non reggerti alle maniglie. Se ti manca il fiato, abbassa la pendenza.' : f.dove === 'casa' ? 'Schiena dritta, tutto il piede sul gradino. Se senti dolore alle ginocchia, fermati.' : 'Passo svelto, spalle aperte. Se ti manca il fiato, rallenta.')),
+        medico(),
+        h('label', { class: 'field' }, 'Nome (se vuoi)', h('input', { type: 'text', maxlength: 30, placeholder: 'Tapis del lunedì', value: f.nome, oninput: e => f.nome = e.target.value })),
+        h('button', { class: 'btn big block', onclick: () => {
+          const c = { ...f }, e = tapisEstimate(c), id = 't' + Date.now().toString(36);
+          (S.cardio ||= []).push({ id, kind: 'tapis', on: hasRoom(), ...c, nome: (f.nome || '').trim() || (f.dove === 'casa' ? `Gradino ${f.durata} min` : f.dove === 'aperto' ? `Camminata ${f.durata} min · salite` : f.tipo === 'camminata' ? `Tapis ${f.durata} min · inclinato` : `Tapis ${f.durata} min · corsa`), kcal: e.kcal, min: e.min });
+          save(); toast(hasRoom() || S.cardio.at(-1).on ? 'Sessione pronta! 💪' : 'Creata, ma spenta: hai già 2 attive (accendila da Le tue schede)', 5000); go('#/cardio/dettaglio/' + id);
+        } }, 'Crea la sessione'));
+    };
+    draw();
+    return render(back('#/cardio', 'Camminata inclinata', 'Tapis, gradino a casa o salite all\'aperto'), root);
+  }
+
   /* --- circuito: dettaglio --- */
   if (sub === 'dettaglio') {
     const c = (S.cardio || []).find(x => x.id === sub2); if (!c) return go('#/cardio');
+    if (c.kind === 'tapis') {
+      const e = tapisEstimate(c), steps = tapisSteps(c), Lv = IMPEGNO[c.intensita];
+      const grp = [];                                              // righe leggibili: stessi valori consecutivi si uniscono
+      steps.forEach(s => { const k = `${s.tipo}|${s.vel}|${s.inc}|${s.cad || 0}`, l = grp.at(-1); if (l && l.k === k && s.tipo !== 'corri' && s.tipo !== 'cammina') l.sec += s.sec; else grp.push({ k, s, sec: s.sec }); });
+      const lab = { riscalda: 'Riscaldamento', cammina: 'Cammina', corri: 'Corri', defat: 'Defaticamento' };
+      return render(back('#/cardio', c.nome, `${Lv.t} · ${tipoTxtT(c)} · ${(DOVE[c.dove || 'tapis'])}`),
+        h('div', { class: 'stats3' },
+          h('div', { class: 'st' }, tile('tempo', 14), h('b', {}, e.min + ' min'), h('small', {}, 'In tutto')),
+          h('div', { class: 'st' }, tile('kcal', 14), h('b', {}, '~' + e.kcal), h('small', {}, 'kcal (stima)')),
+          c.dove === 'casa' ? h('div', { class: 'st' }, tile('corsa', 14), h('b', {}, String(e.salite)), h('small', {}, 'salite')) : h('div', { class: 'st' }, tile('corsa', 14), h('b', {}, e.km.toFixed(1).replace('.', ',')), h('small', {}, 'km (stima)'))),
+        h('div', { class: 'lbl2', style: 'margin-top:12px' }, c.dove === 'tapis' ? 'COSA IMPOSTARE SUL TAPIS' : c.dove === 'casa' ? 'RITMO E GRADINO' : 'COSA FARE'),
+        ...grp.map(({ s, sec }) => h('div', { class: 'blk' }, tile(s.tipo === 'corri' ? 'corsa' : 'salute', 14), h('div', {}, h('b', {}, lab[s.tipo]), h('span', {}, s.cad ? `${s.cad} salite al minuto · gradino ${Math.round(s.alt * 100)} cm` : c.dove === 'aperto' ? `${kmh(s.vel)} · ${terreno(s.inc).toLowerCase()}` : `${kmh(s.vel)} · pendenza ${s.inc}%`)), h('em', {}, txtDur(sec)))),
+        h('p', { class: 'muted small' }, 'Se fai più minuti, le kcal salgono: nella sessione c’è il pulsante “+5 min”, e le kcal si calcolano sul tempo che fai davvero.'),
+        medico(), h('div', { style: 'height:84px' }),
+        h('div', { class: 'startday' }, h('button', { class: 'btn big block', onclick: () => go('#/cardioplay/' + c.id) }, '▶ Inizia la sessione')));
+    }
     const e = estimate(c), Lv = IMPEGNO[c.intensita];
     return render(back('#/cardio', c.nome, `${Lv.t} · ${c.basso ? 'basso impatto' : 'alto impatto'} · ${c.modalita === 'tempo' ? 'a tempo' : 'a ripetizioni'}`),
       h('div', { class: 'stats3' },
@@ -150,7 +248,7 @@ export function viewCardio({ render, go, LIB, sub, sub2 }) {
     const draw = () => {
       const x = W.find(z => z.w === sel), steps = runSteps(sel); let tot = 0, run = 0, kc = 0, km = 0;
       steps.forEach(s => { tot += s.sec; if (s.tipo === 'corri') run += s.sec; kc += kcalOf(runMet(s), s.sec); km += runKm(s, s.sec); });
-      root.replaceChildren(
+      put(root, 
         h('div', { class: 'plan8' }, W.map(z => h('button', { class: 'wk' + (z.w === sel ? ' cur' : '') + ((st.done[z.w] || 0) >= 3 ? ' done' : ''), onclick: () => { sel = z.w; st.w = z.w; save(); draw(); } },
           h('b', {}, z.w), h('div', {}, h('b', {}, runLabel(z.w)), h('small', { class: 'muted' }, `${st.done[z.w] || 0} di 3 sessioni`)), (st.done[z.w] || 0) >= 3 && h('em', {}, '✓')))),
         h('div', { class: 'bars' }, (() => { const box = h('div', { class: 'tl' }); steps.forEach(s => box.append(h('i', { class: s.tipo === 'corri' ? 'c' : 'w', style: `flex:${s.sec}` }))); return box; })(),
@@ -159,6 +257,8 @@ export function viewCardio({ render, go, LIB, sub, sub2 }) {
           h('div', { class: 'st' }, tile('tempo', 14), h('b', {}, Math.round(tot / 60) + ' min'), h('small', {}, 'In tutto')),
           h('div', { class: 'st' }, tile('corsa', 14), h('b', {}, '~' + km.toFixed(1).replace('.', ',') + ' km'), h('small', {}, 'stima')),
           h('div', { class: 'st' }, tile('kcal', 14), h('b', {}, '~' + Math.round(kc / 10) * 10), h('small', {}, 'kcal (stima)'))),
+        h('div', { class: 'swr' }, tile('oggi', 14), h('div', { class: 'grow' }, h('b', {}, 'Mostra in Oggi'), h('span', {}, 'Conta tra le 2 attive')),
+          h('button', { class: 'sw2' + (st.on ? ' on' : ''), role: 'switch', 'aria-checked': String(!!st.on), 'aria-label': 'Mostra la corsa in Oggi', onclick: () => st.on ? (st.on = false, save(), draw()) : askRoom('Corsa a intervalli', () => { st.on = true; }, draw) })),
         h('div', { class: 'tipb' }, tile('salute', 14), h('span', {}, `Con ${peso()} kg si comincia piano: poca corsa, tanto cammino. Aumenta solo quando la settimana è facile. Ritmo da `, h('b', {}, 'chiacchiera'), '.')),
         medico(),
         h('p', { class: 'muted small' }, 'L\'app non usa il GPS (resta tutto sul telefono): conta il tempo e fa un beep a ogni cambio. I chilometri sono una stima in base al ritmo.'),
@@ -176,10 +276,11 @@ export function viewCardio({ render, go, LIB, sub, sub2 }) {
     lowNote(), medico(),
     h('div', { class: 'hub' }, tile('kcal', 26), h('div', { class: 'grow' }, h('b', {}, 'Circuito a casa'), h('span', {}, 'Giri di esercizi, a intervalli'), h('em', {}, '3 impegni · 20-50 min')), h('button', { class: 'hb', onclick: () => go('#/cardio/nuovo') }, 'Crea')),
     h('div', { class: 'hub' }, tile('corsa', 26), h('div', { class: 'grow' }, h('b', {}, 'Corsa a intervalli'), h('span', {}, 'Corri e cammina, piano piano'), h('em', {}, `6 settimane · settimana ${sw().w}`)), h('button', { class: 'hb', onclick: () => go('#/cardio/corsa') }, 'Apri')),
-    list.length > 0 && h('div', { class: 'lbl2', style: 'margin-top:16px' }, 'I TUOI CIRCUITI'),
+    h('div', { class: 'hub' }, tile('salute', 26), h('div', { class: 'grow' }, h('b', {}, 'Camminata e corsa inclinata'), h('span', {}, 'Tapis in palestra, gradino a casa, salite all\'aperto'), h('em', {}, 'Le kcal seguono i minuti che fai')), h('button', { class: 'hb', onclick: () => go('#/cardio/tapis') }, 'Crea')),
+    list.length > 0 && h('div', { class: 'lbl2', style: 'margin-top:16px' }, 'LE TUE SESSIONI'),
     ...list.map(c => h('div', { class: 'sch' + (c.on ? ' on' : '') }, tile('kcal', 14),
-      h('button', { class: 'sm', onclick: () => go('#/cardio/dettaglio/' + c.id) }, h('b', {}, c.nome), h('span', {}, `${c.min} min · ${IMPEGNO[c.intensita].t} · ${c.modalita === 'tempo' ? 'a tempo' : 'a ripetizioni'}`)),
-      h('button', { class: 'sw2' + (c.on ? ' on' : ''), role: 'switch', 'aria-checked': String(c.on), 'aria-label': `${c.nome}: mostra in Oggi`, onclick: () => { c.on = !c.on; save(); viewCardio({ render, go, LIB }); } }),
+      h('button', { class: 'sm', onclick: () => go('#/cardio/dettaglio/' + c.id) }, h('b', {}, c.nome), h('span', {}, cardioSub(c))),
+      h('button', { class: 'sw2' + (c.on ? ' on' : ''), role: 'switch', 'aria-checked': String(c.on), 'aria-label': `${c.nome}: mostra in Oggi`, onclick: () => c.on ? (c.on = false, save(), viewCardio({ render, go, LIB })) : askRoom(c.nome, () => { c.on = true; }, () => viewCardio({ render, go, LIB })) }),
       h('button', { class: 'ic-d', 'aria-label': 'Elimina', onclick: () => { if (confirm(`Eliminare “${c.nome}”?`)) { S.cardio = S.cardio.filter(x => x !== c); save(); viewCardio({ render, go, LIB }); } } }, icon('trash')))),
     h('p', { class: 'muted small' }, 'Le stime di calorie sono indicative. Questa app non sostituisce il medico: se senti dolore al petto, capogiri o ti manca il fiato, fermati.'));
 }
@@ -189,36 +290,39 @@ let cleanup = null;
 export const stopCardio = () => { cleanup?.(); cleanup = null; };
 // steps: [{tipo, sec|null, ...}]  mode 'circuito' | 'corsa'
 export function playCardio({ render, go, keepAwake, LIB, mode, item, week }) {
-  const isRun = mode === 'corsa';
-  const steps = isRun ? runSteps(week) : circuitSteps(item);
+  const isTapis = mode === 'tapis', isRun = mode === 'corsa' || isTapis;
+  const steps = isTapis ? tapisSteps(item) : isRun ? runSteps(week) : circuitSteps(item);
   if (!isRun) steps.forEach(s => { s.intensita = item.intensita; });
   if (!steps.length) return go('#/cardio');
   keepAwake?.(true); stopCardio();
   document.body.classList.add('cplay');
   let i = 0, left = 0, paused = false, timer = null, active = 0, kcal = 0, km = 0, reps = 0, last = Date.now(), lastBeep = -1, done = false;
-  const body = h('div', { class: 'cbody' }), total = steps.length;
+  const body = h('div', { class: 'cbody' }); let total = steps.length, extra = 0, cyc = 0, beat = 0;
   const stop = () => { clearInterval(timer); timer = null; };
   const leave = () => { stop(); keepAwake?.(false); document.body.classList.remove('cplay'); cleanup = null; };
   cleanup = leave;
   const COL = { riscalda: ['#fde047', '#2a1a00', 'RISCALDAMENTO'], lavoro: ['#ff9a3c', '#1b0d00', 'LAVORA'], riposo: ['#60a5fa', '#07142b', 'RIPOSO'], defat: ['#4ade80', '#052e16', 'DEFATICAMENTO'], corri: ['#4ade80', '#052e16', 'CORRI'], cammina: ['#60a5fa', '#07142b', 'CAMMINA'] };
   const nm = (s) => s.stretch?.nome || cx(s.exId)?.nome || (s.run ? 'Cammino a passo svelto' : '');
-  const header = h('div', { class: 'sticky-head' }, h('div', {}, h('div', { class: 'muted small csub' }, ''), h('h3', {}, isRun ? `Corsa · settimana ${week}` : item.nome)),
+  const header = h('div', { class: 'sticky-head' }, h('div', {}, h('div', { class: 'muted small csub' }, ''), h('h3', {}, isTapis ? item.nome : isRun ? `Corsa · settimana ${week}` : item.nome)),
     h('button', { class: 'btn ghost small', onclick: () => exitMenu() }, 'Esci'));
-  const segs = h('div', { class: 'cseg' }); steps.forEach(s => segs.append(h('i', { style: `flex:${Math.max(1, (s.sec ?? (s.reps || 10) * REP_SEC))}` })));
+  const segs = h('div', { class: 'cseg' });
+  const drawSegs = () => segs.replaceChildren(...steps.map(s => h('i', { style: `flex:${Math.max(1, (s.sec ?? (s.reps || 10) * REP_SEC))}` })));
+  drawSegs();
   const status = h('div', { class: 'cstat' });
 
   function addProgress(dt) {                      // calorie e km in base al passo che sta girando
     const s = steps[i]; if (!s) return;
-    kcal += kcalOf(isRun ? runMet(s) : (s.tipo === 'lavoro' ? IMPEGNO[item.intensita].met : MET[s.tipo] || 3), dt);
-    if (isRun) km += runKm(s, dt);
+    kcal += kcalOf(s.tapis ? s.met : isRun ? runMet(s) : (s.tipo === 'lavoro' ? IMPEGNO[item.intensita].met : MET[s.tipo] || 3), dt);
+    if (isRun) km += s.tapis ? s.vel * dt / 3600 : runKm(s, dt);
+    if (s.cad) cyc += s.cad * dt / 60;
   }
   function stats() {
     return h('div', { class: 'ckc' }, tile('kcal', 14), h('div', {}, h('b', {}, Math.round(kcal) + ' kcal'), h('span', {}, 'bruciate (stima)')),
-      isRun ? h('div', { class: 'cnx' }, h('b', {}, km.toFixed(1).replace('.', ',') + ' km'), h('span', {}, 'stima')) : h('div', { class: 'cnx' }, h('b', {}, fmt(active)), h('span', {}, 'tempo')));
+      isRun ? h('div', { class: 'cnx' }, h('b', {}, isTapis && item.dove === 'casa' ? Math.round(cyc) + ' salite' : km.toFixed(1).replace('.', ',') + ' km'), h('span', {}, isTapis && item.dove === 'tapis' ? 'dal tapis' : 'stima')) : h('div', { class: 'cnx' }, h('b', {}, fmt(active)), h('span', {}, 'tempo')));
   }
   function nextTxt(s) {
     const n = steps[i + 1]; if (!n) return 'Ultimo!';
-    if (isRun) return n.tipo === 'defat' ? 'Poi: defaticamento' : `Poi: ${COL[n.tipo][2].toLowerCase()} ${fmt(n.sec)}`;
+    if (isRun) return n.tipo === 'defat' ? 'Poi: defaticamento' : `Poi: ${COL[n.tipo][2].toLowerCase()} ${fmt(n.sec)}${n.tapis ? (n.cad ? ` · ${n.cad}/min` : item.dove === 'aperto' ? ` · ${terreno(n.inc).toLowerCase()}` : ` · ${kmh(n.vel)} · ${n.inc}%`) : ''}`;
     const nn = steps.slice(i + 1).find(x => x.tipo !== 'riposo'); return nn ? `Dopo: ${nm(nn)}` : '';
   }
   function step(k) {
@@ -234,15 +338,19 @@ export function playCardio({ render, go, keepAwake, LIB, mode, item, week }) {
       h('button', { class: 'm', 'aria-label': 'Meno', 'data-nosound': '', onclick: () => { reps = Math.max(1, reps - 1); rb.textContent = reps; } }, icon('minus')),
       h('div', {}, (() => { rb = h('b', {}, reps); return rb; })(), h('small', {}, 'ripetizioni')),
       h('button', { class: 'm', 'aria-label': 'Più', 'data-nosound': '', onclick: () => { reps += 1; rb.textContent = reps; } }, icon('plus')));
-    const media = isRun ? h('div', { class: 'cx-noimg big' }, tile(s.tipo === 'corri' ? 'corsa' : 'tempo', 40)) : s.stretch ? h('div', { class: 'anim' }, s.stretch.img.map(src => h('img', { src, alt: s.stretch.nome }))) : exMedia(it, LIB, true);
+    const media = isTapis ? (s.cad ? h('div', { class: 'tpv' }, h('div', {}, h('small', {}, 'RITMO'), h('b', {}, s.cad + '/min')), h('div', {}, h('small', {}, 'GRADINO'), h('b', {}, Math.round(s.alt * 100) + ' cm')))
+        : item.dove === 'aperto' ? h('div', { class: 'tpv' }, h('div', {}, h('small', {}, 'PASSO'), h('b', {}, kmh(s.vel))), h('div', {}, h('small', {}, 'TERRENO'), h('b', {}, terreno(s.inc))))
+        : h('div', { class: 'tpv' }, h('div', {}, h('small', {}, 'VELOCITÀ'), h('b', {}, kmh(s.vel))), h('div', {}, h('small', {}, 'PENDENZA'), h('b', {}, s.inc + '%'))))
+      : isRun ? h('div', { class: 'cx-noimg big' }, tile(s.tipo === 'corri' ? 'corsa' : 'tempo', 40)) : s.stretch ? h('div', { class: 'anim' }, s.stretch.img.map(src => h('img', { src, alt: s.stretch.nome }))) : exMedia(it, LIB, true);
     const mainBtn = h('button', { class: 'btn rvnext cmain', 'data-nosound': '', style: `background:${bg};color:${ink}`, onclick: () => next() }, timed ? (i === total - 1 ? 'Finisci ›' : 'Salta ›') : '✓ Fatto, avanti');
     const pauseBtn = h('button', { class: 'cb2', 'aria-label': 'Pausa', 'data-nosound': '', onclick: () => { paused = !paused; last = Date.now(); pauseBtn.replaceChildren(icon(paused ? 'play' : 'pause')); } }, icon('pause'));
-    body.replaceChildren(
+    put(body, 
       h('div', { class: 'cbanner', style: `background:${bg};color:${ink}` }, label),
       !isRun && !s.stretch && s.tipo !== 'riposo' || s.stretch || isRun ? h('div', { class: 'ex rvex cmedia' }, media) : h('div', { class: 'cmedia small' }, media),
-      h('div', { class: 'en' }, isRun ? (s.tipo === 'corri' ? 'Corri piano, da chiacchiera' : s.tipo === 'cammina' ? 'Cammina a passo svelto' : s.tipo === 'riscalda' ? 'Cammina per scaldarti' : 'Cammina per rilassarti')   : s.tipo === 'riposo' ? (s.nextId ? 'Prepara: ' + cx(s.nextId).nome : 'Respira, hai quasi finito') : nm(s)),
+      h('div', { class: 'en' }, isRun ? (s.tipo === 'corri' ? 'Corri piano, da chiacchiera' : s.tipo === 'cammina' ? (isTapis ? (s.cad ? 'Sali e scendi dal gradino, schiena dritta' : item.dove === 'aperto' ? 'Passo svelto, cerca una ' + terreno(s.inc).toLowerCase() : 'Cammina eretto, senza reggerti') : 'Cammina a passo svelto') : s.tipo === 'riscalda' ? 'Cammina per scaldarti' : 'Cammina per rilassarti')   : s.tipo === 'riposo' ? (s.nextId ? 'Prepara: ' + cx(s.nextId).nome : 'Respira, hai quasi finito') : nm(s)),
       !isRun && s.exId && cx(s.exId) && s.tipo !== 'riposo' ? h('p', { class: 'muted small' }, cx(s.exId).passi.slice(0, 2).join(' ')) : null,
       ring || repsBox, stats(), h('div', { class: 'cnxt' }, nextTxt(s)),
+      isTapis && extra < 6 && h('button', { class: 'btn ghost small plus5', 'data-nosound': '', onclick: () => extend() }, '+5 min'),
       h('div', { class: 'ctl' }, h('button', { class: 'cb2', 'aria-label': 'Indietro', 'data-nosound': '', disabled: i === 0, onclick: () => step(i - 1) }, icon('chevl')), mainBtn, pauseBtn));
     const cfg = body.querySelector('.cfg');
     if (s.tipo === 'lavoro' || s.tipo === 'corri') { play('go'); buzz([60, 40, 60]); } else if (i > 0) { play('done'); buzz(30); }
@@ -254,12 +362,23 @@ export function playCardio({ render, go, keepAwake, LIB, mode, item, week }) {
       const sh = Math.max(0, Math.ceil(left)); num.textContent = fmt(left);
       if (cfg) cfg.style.strokeDashoffset = C * (1 - Math.max(0, left) / s.sec);
       const kc = body.querySelector('.ckc b'); if (kc) kc.textContent = Math.round(kcal) + ' kcal';
-      const ex2 = body.querySelector('.cnx b'); if (ex2) ex2.textContent = isRun ? km.toFixed(1).replace('.', ',') + ' km' : fmt(active);
+      const ex2 = body.querySelector('.cnx b'); if (ex2) ex2.textContent = isRun ? (isTapis && item.dove === 'casa' ? Math.round(cyc) + ' salite' : km.toFixed(1).replace('.', ',') + ' km') : fmt(active);
+      if (s.cad && !paused) { beat += dt; if (beat >= 60 / s.cad) { beat = 0; play('tick'); } }                 // metronomo del gradino
       if (sh <= 3 && sh > 0 && sh !== lastBeep) { lastBeep = sh; play('tick'); buzz(10); }
       if (left <= 0) step(i + 1);
     }, 200);
   }
   let rb = null;
+  // "+5 min": aggiungo altri 5 minuti prima del defaticamento (stessi valori dell'ultimo blocco). Le kcal salgono con i minuti fatti.
+  function extend() {
+    const di = steps.findIndex(x => x.tipo === 'defat'); if (di < 1) return;
+    const src = steps[di - 1]; if (!src || src.tipo === 'riscalda') return;
+    steps.splice(di, 0, { ...src, sec: 300 }); total = steps.length; extra++; drawSegs();
+    segs.childNodes.forEach((e, j) => e.className = j < i ? 'd' : j === i ? 'c' : '');
+    const nx = body.querySelector('.cnxt'); if (nx) nx.textContent = nextTxt(steps[i]);
+    if (extra >= 6) body.querySelector('.plus5')?.remove();
+    toast('+5 minuti 💪');
+  }
   function next() {                                // per le ripetizioni: ✓ Fatto
     const s = steps[i];
     if (s && s.sec == null) { active += s.reps * REP_SEC; kcal += kcalOf(IMPEGNO[item.intensita].met, s.reps * REP_SEC); }
@@ -268,14 +387,14 @@ export function playCardio({ render, go, keepAwake, LIB, mode, item, week }) {
   function finish() {
     done = true; leave(); play('win'); buzz([60, 40, 60]); confetti();
     const min = Math.max(1, Math.round(active / 60)), kc = Math.round(kcal / 10) * 10;
-    S.history.push({ date: new Date().toISOString(), dayName: isRun ? `Corsa · settimana ${week}` : item.nome, durata: min, sets: 0, volume: 0, kcal: kc, luogo: isRun ? 'aperto' : 'casa', exercises: [], cardio: true, km: isRun ? Math.round(km * 10) / 10 : undefined });
+    S.history.push({ date: new Date().toISOString(), dayName: isTapis ? item.nome : isRun ? `Corsa · settimana ${week}` : item.nome, durata: min, sets: 0, volume: 0, kcal: kc, luogo: isTapis ? (item.dove === 'casa' ? 'casa' : item.dove === 'aperto' ? 'aperto' : 'palestra') : isRun ? 'aperto' : 'casa', exercises: [], cardio: true, km: isRun ? Math.round(km * 10) / 10 : undefined });
     let msg = '';
-    if (isRun) { const st = sw(); st.done[week] = (st.done[week] || 0) + 1; if (st.done[week] >= 3 && week < 6 && st.w === week) { st.w = week + 1; msg = `Settimana ${week} completata! Passi alla ${week + 1}.`; } }
+    if (mode === 'corsa') { const st = sw(); st.done[week] = (st.done[week] || 0) + 1; if (st.done[week] >= 3 && week < 6 && st.w === week) { st.w = week + 1; msg = `Settimana ${week} completata! Passi alla ${week + 1}.`; } }
     save();
     render(h('div', { class: 'rvend' }, h('div', { class: 'gart' }, tile('fatto', 56)), h('h1', { class: 'hi' }, 'Fatto! Bravo/a'),
       h('p', { class: 'muted' }, msg || 'Una sessione in più nel tuo conteggio.'),
       h('div', { class: 'stats3' }, h('div', { class: 'st' }, tile('tempo', 14), h('b', {}, min + ' min'), h('small', {}, 'Tempo')), h('div', { class: 'st' }, tile('kcal', 14), h('b', {}, '~' + kc), h('small', {}, 'kcal (stima)')),
-        isRun ? h('div', { class: 'st' }, tile('corsa', 14), h('b', {}, km.toFixed(1).replace('.', ',')), h('small', {}, 'km (stima)')) : h('div', { class: 'st' }, tile('palestra', 14), h('b', {}, String(item.rounds)), h('small', {}, 'Giri'))),
+        isRun && isTapis && item.dove === 'casa' ? h('div', { class: 'st' }, tile('corsa', 14), h('b', {}, String(Math.round(cyc))), h('small', {}, 'salite')) : isRun ? h('div', { class: 'st' }, tile('corsa', 14), h('b', {}, km.toFixed(1).replace('.', ',')), h('small', {}, isTapis && item.dove === 'tapis' ? 'km (dal tapis)' : 'km (stima)')) : h('div', { class: 'st' }, tile('palestra', 14), h('b', {}, String(item.rounds)), h('small', {}, 'Giri'))),
       h('button', { class: 'btn big block', onclick: () => go('#/oggi') }, 'Torna a Oggi')));
   }
   function exitMenu() {

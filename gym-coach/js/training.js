@@ -66,7 +66,15 @@ export function adaptDay(day, luogo) {
 
 /* ---------- Stima di tempo e calorie (indicativa) ---------- */
 const avg = (str) => { const n = (String(str).match(/\d+/g) || ['0']).map(Number); return n.reduce((a, b) => a + b, 0) / n.length; };
-export function estMin(exs) { return Math.max(1, Math.round(exs.reduce((a, e) => a + e.serie * (45 + (e.recupero || 60)) / 60, 0))); }
+// Minuti previsti: per gli esercizi "a minuti" (es. tapis) conto i minuti scritti, per quelli "a secondi" i secondi, per gli altri ~45 s a serie
+export function estMin(exs) {
+  return Math.max(1, Math.round(exs.reduce((a, e) => {
+    const rep = String(e.ripetizioni), rec = e.recupero ?? 60;
+    if (/min/.test(rep)) return a + e.serie * avg(rep);
+    if (/sec/.test(rep)) return a + e.serie * (avg(rep) + rec) / 60;
+    return a + e.serie * (45 + rec) / 60;
+  }, 0)));
+}
 // kcal = MET × peso × ore. MET: forza 5.5, cardio 6.5, recupero 2.5, cambio attrezzo 3
 export function estKcal(exs) {
   const kg = S.profile?.peso || 75;

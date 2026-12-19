@@ -1,11 +1,11 @@
-import { ensureSchede, cur as curScheda, activeSchede, selectScheda, addScheda, removeScheda, TIPI, tipoTxt, tipoIcon } from './schede.js';
+import { ensureSchede, cur as curScheda, activeSchede, selectScheda, addScheda, removeScheda, TIPI, tipoTxt, tipoIcon, entries, hasRoom, askRoom, trimActive, activeCount, MAXON } from './schede.js';
 import { S, save, curLuogo, luogoFor, resetAll, exportJSON, importJSON, initStore, lockEnabled, enableLock, disableLock, changePassword, unlock, setUser, hasUserData, deviceInfo, rememberDevice, forgetDevice, unlockWithDevice } from './store.js';
 import { bioAvailable, bioRegister } from './bio.js';
 import { lockScreen, loginScreen, initAutoLock, softLock, setUnlockHook } from './lock.js';
 import { accountsMode, knownUsers, rememberUser, lastUser, forgetLast, getSession, setSession, refreshSession, changeAccountPassword } from './account.js';
 import { h, icon, tile, toast, openSheet, closeSheet, mdLite } from './ui.js';
 import { gemini, listModels, benchModel, aiReady, useProxy, proxyAvailable, lastTiming, expert } from './ai.js';
-import { templatePlan, aiPlan } from './plans.js';
+import { templatePlan, aiPlan, kcalPlan } from './plans.js';
 import { isTime, topReps, suggestion, startSession, adaptDay, estKcal, estMin, setLib, shortList, newSets } from './training.js';
 import { targets } from './nutrition.js';
 import { applyTheme, setTheme, getTheme, PRESETS, BACKGROUNDS } from './theme.js';
@@ -15,7 +15,7 @@ import { initInstall } from './install.js';
 import * as Sal from './salute.js';
 import { viewProgressi } from './progress.js';
 import { remindersCard } from './reminders.js';
-import { loadCardio, viewCardio, playCardio, stopCardio } from './cardio.js';
+import { loadCardio, viewCardio, playCardio, stopCardio, cardioSub } from './cardio.js';
 import { loadRisveglio, viewRisveglio, viewRisveglioInfo, risvegliPresets, routine, routineMin, autoPreset, presetName, defaultPreset, doneToday, weekMornings, SOLE } from './risveglio.js';
 import { viewGiorno, viewDiario, viewCibo, viewPrima, giornoCard, cibiCard } from './diario.js';
 import * as Chats from './chats.js';
@@ -131,12 +131,12 @@ const ROUTES = { oggi: viewOggi, scheda: viewScheda, esercizi: viewEsercizi, coa
                  cibo: (sub) => viewCibo({ render, go, k: /^\d{4}-\d\d-\d\d$/.test(sub || '') ? sub : undefined }),
                  cardio: (sub, sub2) => viewCardio({ render, go, LIB, sub, sub2 }),
                  cardioplay: (sub, sub2) => sub === 'corsa' ? playCardio({ render, go, keepAwake, LIB, mode: 'corsa', week: +sub2 || 1 })
-                   : ((S.cardio || []).find(c => c.id === sub) ? playCardio({ render, go, keepAwake, LIB, mode: 'circuito', item: S.cardio.find(c => c.id === sub) }) : go('#/cardio')),
+                   : ((S.cardio || []).find(c => c.id === sub) ? playCardio({ render, go, keepAwake, LIB, mode: S.cardio.find(c => c.id === sub).kind === 'tapis' ? 'tapis' : 'circuito', item: S.cardio.find(c => c.id === sub) }) : go('#/cardio')),
                  risveglio: (preset, day) => preset === 'perche' ? viewRisveglioInfo({ render, go, presetId: day || defaultPreset() }) : viewRisveglio({ render, go, keepAwake, presetId: preset || defaultPreset(), dayIdx: day }) };
 const TAB_OF = { oggi: 'oggi', profilo: 'oggi', progressi: 'progressi', scheda: 'scheda', schede: 'scheda', cardio: 'scheda', esercizi: 'scheda', coach: 'coach', giorno: 'oggi', cibo: 'oggi', diario: 'progressi', prima: 'progressi' };
 
 function route() {
-  closeSheet(); document.body.classList.remove('alba'); stopCardio(); if (S.plan) ensureSchede();
+  closeSheet(); document.body.classList.remove('alba'); stopCardio(); if (S.plan) { ensureSchede(); trimActive(); }
   let [name, sub, sub2] = (location.hash.replace(/^#\/?/, '') || 'oggi').split('/');
   if ((!S.profile || !S.plan) && name !== 'benvenuto') return go('#/benvenuto');
   if (!ROUTES[name]) name = 'oggi';
@@ -414,40 +414,51 @@ async function buildPlan() {
 // ---- più schede in parallelo ----
 async function createScheda(f) {
   const load = loadingScreen();
-  const { plan, note } = await generatePlan({ ...S.profile, giorni: f.giorni, obiettivo: f.obiettivo });
+  let plan, note = '';
+  if (f.obiettivo === 'kcal') plan = Sal.adjustPlan(kcalPlan(f.tipo, f.giorni), S.profile.salute);      // scheda pronta: niente attesa dell'IA
+  else ({ plan, note } = await generatePlan({ ...S.profile, giorni: f.giorni, obiettivo: f.obiettivo }));
   plan.nome = f.nome;
   const id = addScheda({ nome: f.nome, tipo: f.tipo, plan });
   selectScheda(id); schedaDay = null;
   await load.finish();
+  const mine = S.schede.find(x => x.id === id);
+  if (mine && !mine.on) setTimeout(() => askRoom(mine.nome, () => { mine.on = true; }, () => route()), 700);
   go('#/scheda'); setTimeout(() => toast(note && note !== 'Scheda pronta! 🎉' ? note : `Scheda “${f.nome}” pronta! 🎉`), 300);
 }
 function newSchedaSheet(preset = {}) {
   const f = { nome: preset.nome || `Scheda ${S.schede.length + 1}`, tipo: preset.tipo || 'misto', giorni: preset.giorni || 3, obiettivo: preset.obiettivo || S.profile.obiettivo };
   const nome = h('input', { type: 'text', value: f.nome, maxlength: 30, oninput: e => { f.nome = e.target.value; } });
+  const kcalInfo = h('div', { class: 'tipb', hidden: f.obiettivo !== 'kcal' }, tile('kcal', 12), h('span', {}, h('b', {}, 'Coppie di esercizi, recuperi corti, cardio finale'), ' (tapis o ellittica): bruci di più per minuto, senza salti. Le kcal che vedi in Oggi sono stime e salgono con i minuti che fai davvero.'));
   const chips = (label, key, opts) => h('div', { class: 'stack' }, h('h3', {}, label), h('div', { class: 'chips' }, opts.map(([v, t]) =>
-    h('button', { class: 'chip lg' + (f[key] === v ? ' on' : ''), onclick: (e) => { f[key] = v; e.target.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); e.target.classList.add('on'); } }, t))));
+    h('button', { class: 'chip lg' + (f[key] === v ? ' on' : ''), onclick: (e) => { f[key] = v; e.currentTarget.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); e.currentTarget.classList.add('on'); kcalInfo.hidden = f.obiettivo !== 'kcal'; } }, t))));
   openSheet(h('div', { class: 'stack' }, h('h2', {}, 'Nuova scheda'), h('label', { class: 'field' }, 'Nome', nome),
-    chips('Dove ti alleni', 'tipo', TIPI), chips('Giorni a settimana', 'giorni', [[2, '2'], [3, '3'], [4, '4'], [5, '5']]), chips('Obiettivo', 'obiettivo', OBIETTIVI),
+    chips('Dove ti alleni', 'tipo', TIPI), chips('Giorni a settimana', 'giorni', [[2, '2'], [3, '3'], [4, '4'], [5, '5']]), chips('Obiettivo', 'obiettivo', [...OBIETTIVI, ['kcal', '🔥 Brucia kcal']]), kcalInfo,
     h('button', { class: 'btn big block', onclick: () => { closeSheet(); createScheda({ ...f, nome: (f.nome || '').trim() || 'Nuova scheda' }); } }, 'Crea la scheda')));
 }
 function viewSchede() {
-  const act = S.schede.filter(x => x.on).length;
+  const act = activeCount();
   const card = (e) => h('div', { class: 'sch' + (e.on ? ' on' : '') }, tile(tipoIcon(e.tipo), 16),
     h('button', { class: 'sm', onclick: () => { selectScheda(e.id); schedaDay = null; go('#/scheda'); } }, h('b', {}, e.nome), h('span', {}, `${e.plan.giorni.length} giorni · ${tipoTxt(e.tipo)}`)),
     h('button', { class: 'sw2' + (e.on ? ' on' : ''), role: 'switch', 'aria-checked': String(e.on), 'aria-label': `${e.nome}: attiva in Oggi`, onclick: () => {
-      if (e.on && S.schede.filter(x => x.on).length === 1) return toast('Almeno una scheda deve restare attiva');
-      e.on = !e.on; save(); viewSchede(); } }),
+      if (!e.on) return askRoom(e.nome, () => { e.on = true; }, viewSchede);
+      if (S.schede.filter(x => x.on).length === 1) return toast('Almeno una scheda deve restare attiva');
+      e.on = false; save(); viewSchede(); } }),
     h('button', { class: 'ic-d', 'aria-label': 'Rinomina', onclick: () => { const n = (prompt('Nome della scheda', e.nome) || '').trim(); if (n) { e.nome = n.slice(0, 30); save(); viewSchede(); } } }, icon('gear')),
     S.schede.length > 1 && h('button', { class: 'ic-d', 'aria-label': 'Elimina la scheda', onclick: () => { if (confirm(`Eliminare “${e.nome}”?`)) { removeScheda(e.id); schedaDay = null; viewSchede(); } } }, icon('trash')));
   render(
-    h('div', { class: 'row' }, h('a', { class: 'iconbtn', href: '#/scheda', 'aria-label': 'Indietro' }, '‹'), h('div', {}, h('div', { class: 'eyebrow', style: 'text-transform:none' }, `Attive in Oggi: ${act}`), h('h1', { class: 'hi' }, 'Le tue schede'))),
+    h('div', { class: 'row' }, h('a', { class: 'iconbtn', href: '#/scheda', 'aria-label': 'Indietro' }, '‹'), h('div', {}, h('div', { class: 'eyebrow', style: 'text-transform:none' }, `Attive in Oggi: ${act} di ${MAXON}`), h('h1', { class: 'hi' }, 'Le tue schede'))),
     ...S.schede.map(card),
+    ...(S.cardio || []).map(c => h('div', { class: 'sch' + (c.on ? ' on' : '') }, tile('kcal', 16),
+      h('button', { class: 'sm', onclick: () => go('#/cardio/dettaglio/' + c.id) }, h('b', {}, c.nome), h('span', {}, cardioSub(c))),
+      h('button', { class: 'sw2' + (c.on ? ' on' : ''), role: 'switch', 'aria-checked': String(!!c.on), 'aria-label': `${c.nome}: attiva in Oggi`, onclick: () => c.on ? (c.on = false, save(), viewSchede()) : askRoom(c.nome, () => { c.on = true; }, viewSchede) }))),
+    S.corsa?.on && h('div', { class: 'sch on' }, tile('corsa', 16), h('button', { class: 'sm', onclick: () => go('#/cardio/corsa') }, h('b', {}, 'Corsa a intervalli'), h('span', {}, `Settimana ${S.corsa.w} · corri e cammina`)),
+      h('button', { class: 'sw2 on', role: 'switch', 'aria-checked': 'true', 'aria-label': 'Corsa: attiva in Oggi', onclick: () => { S.corsa.on = false; save(); viewSchede(); } })),
     h('button', { class: 'newb', onclick: () => newSchedaSheet() }, '+ Nuova scheda'),
     h('div', { class: 'opts' },
       h('button', { onclick: () => newSchedaSheet() }, tile('fatto', 14), h('b', {}, 'Da zero'), h('small', {}, 'Scelgo io obiettivo e giorni')),
       h('button', { onclick: () => { coachDraft = 'Fammi una nuova scheda per casa da 2 giorni'; go('#/coach'); } }, tile('coach', 14), h('b', {}, 'Con il coach'), h('small', {}, '"Fammi una scheda per casa"')),
       h('button', { onclick: () => go('#/profilo/obiettivo') }, tile('risveglio', 14), h('b', {}, 'Risveglio'), h('small', {}, 'Stretching del mattino'))),
-    h('p', { class: 'note3' }, 'Puoi tenerne più di una attiva insieme: in Oggi vedi la prima in grande e le altre sotto. Quelle spente restano salvate.'));
+    h('p', { class: 'note3' }, 'Puoi tenere attive al massimo 2 tra schede, circuiti e corsa: in Oggi vedi la prima in grande e l’altra sotto. Quelle spente restano salvate.'));
 }
 let coachDraft = '';
 
@@ -549,12 +560,13 @@ function livelloTxt(exs) {
 
 // Cardio e atletica in Oggi: i circuiti attivi con "Inizia", oppure un invito a provarlo
 function cardioCards() {
-  const act = (S.cardio || []).filter(c => c.on);
+  const act = (S.cardio || []).filter(c => c.on), corsa = S.corsa?.on ? [h('div', { class: 'osc' }, tile('corsa', 16), h('div', { class: 'grow' }, h('b', {}, `Corsa · settimana ${S.corsa.w}`), h('span', {}, 'Corri e cammina a intervalli')), h('button', { class: 'btn small', onclick: () => go('#/cardioplay/corsa/' + S.corsa.w) }, 'Inizia'))] : [];
+  if (!act.length && corsa.length) return corsa;
   if (!act.length) return [h('a', { class: 'osc', href: '#/cardio', style: 'text-decoration:none;color:inherit' }, tile('kcal', 16),
     h('div', { class: 'grow' }, h('b', {}, 'Cardio e atletica'), h('span', {}, 'Circuito a casa o corsa a intervalli')), h('span', { class: 'arrow' }, '›'))];
-  return act.map(c => h('div', { class: 'osc' }, tile('kcal', 16),
+  return [...act.map(c => h('div', { class: 'osc' }, tile('kcal', 16),
     h('div', { class: 'grow' }, h('b', {}, c.nome), h('span', {}, `Cardio · ${c.min} min · ~${c.kcal} kcal`)),
-    h('button', { class: 'btn small', onclick: () => go('#/cardioplay/' + c.id) }, 'Inizia')));
+    h('button', { class: 'btn small', onclick: () => go('#/cardioplay/' + c.id) }, 'Inizia'))), ...corsa];
 }
 
 // Le altre schede attive (in parallelo): una riga con il prossimo giorno e "Inizia"
@@ -672,7 +684,7 @@ function viewScheda() {
       const ex = EX(e.id);
       return h('button', { class: 'exr', onclick: () => showExercise(e.id) },
         h('img', { src: ex.img[0], alt: '', loading: 'lazy' }),
-        h('div', { class: 'em' }, h('b', {}, ex.nome), h('span', {}, `${e.serie} × ${e.ripetizioni}${e.recupero ? ' · riposo ' + e.recupero + ' s' : ''}`)),
+        h('div', { class: 'em' }, h('b', {}, ex.nome), h('span', {}, `${e.tag ? e.tag + ' · ' : ''}${e.serie} × ${e.ripetizioni}${e.recupero ? ' · riposo ' + e.recupero + ' s' : ''}`)),
         tile(ex.gruppo, 14));
     })),
     h('a', { class: 'coachrow', href: '#/coach' }, tile('coach', 16), h('div', { class: 'grow' }, h('b', {}, 'Vuoi cambiare qualcosa?'), h('span', {}, 'Chiedilo al coach')), h('i', {}, '›')),
@@ -894,7 +906,13 @@ function finishSession() {
     sets: done.reduce((a, e) => a + e.sets.length, 0),
     volume: done.reduce((a, e) => a + e.sets.reduce((b, x) => b + x.kg * x.reps, 0), 0),
     luogo: s.luogo || 'palestra',
-    kcal: estKcal(s.exercises.map(e => ({ ...e.target, id: e.id, serie: e.sets.filter(x => x.done).length })).filter(t => t.serie)),
+    // le kcal seguono quanto fai davvero: per gli esercizi a minuti/secondi (es. tapis) conto il tempo che hai scritto
+    kcal: estKcal(s.exercises.map(e => {
+      const dn = e.sets.filter(x => x.done), T = { ...e.target, id: e.id, serie: dn.length };
+      const un = /min/.test(String(T.ripetizioni)) ? 'min' : /sec/.test(String(T.ripetizioni)) ? 'sec' : null;
+      const tot = un ? dn.reduce((a, x) => a + (parseInt(x.reps) || 0), 0) : 0;
+      return tot > 0 ? { ...T, serie: 1, ripetizioni: `${tot} ${un}` } : T;
+    }).filter(t => t.serie)),
   };
   S.history.push(rec);
   S.nextDay = (s.dayIndex + 1) % S.plan.giorni.length;

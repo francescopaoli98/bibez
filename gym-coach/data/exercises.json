@@ -1802,5 +1802,45 @@
    "ch": "how to lose weight with the keto diet",
    "sec": 17
   }
+ },
+ {
+  "id": "Treadmill_Incline_Walk",
+  "nome": "Tapis: camminata inclinata",
+  "muscoli": "Glutei, gambe, cardio",
+  "passi": [
+   "Imposta velocità 4,5-5,5 km/h e pendenza 6-10%.",
+   "Cammina eretto, senza reggerti alle maniglie.",
+   "Se il fiato è troppo corto, abbassa la pendenza."
+  ],
+  "consiglio": "Brucia tanto senza urti: ottima con ginocchia e schiena delicate. Alza pendenza e velocità un po' alla volta.",
+  "video": "https://www.youtube.com/results?search_query=camminata%20inclinata%20tapis%20roulant%20come%20si%20fa",
+  "gruppo": "cardio",
+  "attrezzo": "macchina",
+  "casa": null,
+  "soloCasa": false,
+  "img": [
+   "img/ex/Treadmill_Incline_Walk/0.svg",
+   "img/ex/Treadmill_Incline_Walk/1.svg"
+  ]
+ },
+ {
+  "id": "Treadmill_Run",
+  "nome": "Tapis: corsa a intervalli",
+  "muscoli": "Gambe, cardio",
+  "passi": [
+   "Alterna 1-2 minuti di corsa leggera (7-9 km/h) a 1-2 minuti di cammino.",
+   "Pendenza 1% per simulare l'aria aperta.",
+   "Ritmo da chiacchiera: se non riesci a parlare, rallenta."
+  ],
+  "consiglio": "Con molto peso o articolazioni delicate preferisci la camminata inclinata: meno urti.",
+  "video": "https://www.youtube.com/results?search_query=corsa%20a%20intervalli%20tapis%20roulant",
+  "gruppo": "cardio",
+  "attrezzo": "macchina",
+  "casa": null,
+  "soloCasa": false,
+  "img": [
+   "img/ex/Treadmill_Run/0.svg",
+   "img/ex/Treadmill_Run/1.svg"
+  ]
  }
 ]
