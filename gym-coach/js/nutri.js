@@ -21,6 +21,7 @@ const DEF = { sempl: 'facile', min: 20, budget: 'basso', evita: [], nonpiace: ''
 const fmt = (n) => Math.round(n).toLocaleString('it-IT');
 const eur = (n) => '€' + n.toFixed(2).replace('.', ',');
 const st = () => (S.nutri ||= { prefs: null, piano: null, done: {}, mio: {}, cat: {}, mai: [] });
+const fotoCache = () => (st().foto ||= {});
 const prefs = () => ({ ...DEF, ...(st().prefs || {}) });
 const norm = (n) => String(n).toLowerCase().replace(/\s+/g, ' ').trim();
 const num = (v, d = 0) => Math.max(0, Math.round(+v || d));
@@ -36,7 +37,7 @@ function kcalGiorno() {
 
 /* ---------- Gemini ---------- */
 const SYS = `Sei un nutrizionista italiano pratico e prudente. Scrivi menu semplici con cibi comuni dei supermercati italiani. Mai diete estreme, mai digiuni. Le kcal sono stime. Rispetta SEMPRE le intolleranze e i cibi da evitare. Rispondi SOLO con JSON valido, senza testo extra.`;
-const PIATTO = `{"pasto":"colazione|pranzo|spuntino|cena","nome":"nome breve del piatto","min":minuti di preparazione,"kcal":intero,"p":g proteine,"c":g carboidrati,"g":g grassi,"ing":[{"n":"nome ingrediente","q":quantità per UNA persona,"u":"g|ml|pz"}]}`;
+const PIATTO = `{"pasto":"colazione|pranzo|spuntino|cena","nome":"nome breve del piatto","en":"nome del piatto in inglese, semplice e generico (serve per cercare una foto), es. tuna pasta","min":minuti di preparazione,"kcal":intero,"p":g proteine,"c":g carboidrati,"g":g grassi,"ing":[{"n":"nome ingrediente","q":quantità per UNA persona,"u":"g|ml|pz"}]}`;
 const UNITA = `Ingredienti: "q" è la quantità per UNA persona, "u" è "g" (solidi), "ml" (liquidi come latte, olio, passata) o "pz" (uova, frutti, lattine, vasetti). Per lo stesso alimento usa SEMPRE lo stesso nome in tutta la settimana (minuscolo, es. "petto di pollo", "pasta integrale"). Non scrivere sale, pepe, spezie, acqua.`;
 
 function jparse(raw) { try { return JSON.parse(raw); } catch { const m = String(raw).match(/[\[{][\s\S]*[\]}]/); return m ? JSON.parse(m[0]) : null; } }
@@ -47,7 +48,7 @@ async function chiedi(system, text, ms = 90000) {
 function pulisci(o, pasto) {                       // controlla e ripulisce un piatto arrivato da Gemini
   const ing = (Array.isArray(o?.ing) ? o.ing : []).map(i => ({ n: String(i?.n || '').trim().slice(0, 40), q: Math.round((+i?.q || 0) * 10) / 10, u: ['g', 'ml', 'pz'].includes(i?.u) ? i.u : 'g' })).filter(i => i.n && i.q > 0).slice(0, 12);
   const kcal = num(o?.kcal); if (!o?.nome || kcal <= 0 || !ing.length) return null;
-  return { id: 'd' + Math.random().toString(36).slice(2, 9), pasto, nome: String(o.nome).slice(0, 70), min: Math.min(120, num(o.min, 10)) || 10, kcal, p: num(o.p), c: num(o.c), g: num(o.g), ing, passi: null };
+  return { id: 'd' + Math.random().toString(36).slice(2, 9), pasto, nome: String(o.nome).slice(0, 70), en: String(o.en || '').replace(/[^A-Za-z ,'-]/g, '').slice(0, 60), tag: String(o.tag || '').slice(0, 22), eur: +o.eur > 0 && +o.eur < 100 ? Math.round(o.eur * 100) / 100 : null, min: Math.min(120, num(o.min, 10)) || 10, kcal, p: num(o.p), c: num(o.c), g: num(o.g), ing, passi: null };
 }
 function vincoli(p) {
   const k = kcalGiorno(), q = (v) => Math.round(k.kcal * QUOTA[v] / 10) * 10;
@@ -120,6 +121,52 @@ function serviPrezzi() {                             // chiede al Coach i prezzi
   return pricing;
 }
 
+/* ---------- foto dei piatti (dal web, indicative) ---------- */
+// Cerco una foto con il nome inglese dato dal Coach: prima TheMealDB (foto di piatti), poi Wikipedia. Al sito arriva solo il nome del piatto.
+// Se non trovo nulla (o sei offline) la scheda resta una card colorata con l'icona del cibo: mai vuota.
+const STOP = new Set(['with', 'and', 'the', 'in', 'on', 'of', 'a', 'to', 'for']);
+async function jget(u) {
+  const c = new AbortController(), tm = setTimeout(() => c.abort(), 7000);
+  try { const r = await fetch(u, { signal: c.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(tm); }
+}
+const urlOk = (u) => typeof u === 'string' && /^https:\/\/[^"'()\s]+$/.test(u);
+const pendingFoto = new Map();
+function fotoUrl(d) {
+  const q0 = (d.en || '').trim(); if (!q0) return Promise.resolve(null);
+  const k = norm(q0), cache = fotoCache();
+  if (k in cache) return Promise.resolve(cache[k] || null);
+  if (pendingFoto.has(k)) return pendingFoto.get(k);
+  const pr = (async () => {
+    let seen = false, url = null;
+    const words = [...new Set(q0.toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4 && !STOP.has(w)))].sort((a, b) => b.length - a.length).slice(0, 2);
+    for (const q of [q0, ...words]) {
+      const j = await jget('https://www.themealdb.com/api/json/v1/1/search.php?s=' + encodeURIComponent(q));
+      if (j) seen = true;
+      const u = j?.meals?.[0]?.strMealThumb; if (urlOk(u)) { url = u; break; }
+    }
+    if (!url) {
+      const j = await jget('https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=' + encodeURIComponent(q0 + ' dish') + '&gsrlimit=1&prop=pageimages&piprop=thumbnail&pithumbsize=700&format=json&origin=*');
+      if (j) seen = true;
+      const pg = j?.query?.pages && Object.values(j.query.pages)[0], u = pg?.thumbnail?.source; if (urlOk(u)) url = u;
+    }
+    if (seen || url) { cache[k] = url || ''; save(); }          // il "non trovata" si ricorda solo se la rete rispondeva
+    return url;
+  })().finally(() => pendingFoto.delete(k));
+  pendingFoto.set(k, pr); return pr;
+}
+const EMO = [[/zupp|minestr|ceci|lenticch|fagiol|legum/, '🍲', '#f59e0b,#b45309'], [/frittat|uov|omelette/, '🍳', '#facc15,#ca8a04'], [/insalat|verdur|zucchin|spinac|finocch/, '🥗', '#4ade80,#15803d'],
+  [/pollo|tacchin|carne|manzo|hamburger|bistecc|maiale|prosciutt/, '🍗', '#fb923c,#9a3412'], [/tonno|pesce|salmon|merluzz|gamber|branzin/, '🐟', '#38bdf8,#0369a1'], [/pasta|spaghett|penne|gnocch|lasagn|fusill/, '🍝', '#ff9a3c,#e0431f'],
+  [/riso|risott/, '🍚', '#a78bfa,#6d28d9'], [/yogurt|avena|fiocchi|cereal|latte|porridge|muesli/, '🥣', '#60a5fa,#1d4ed8'], [/mela|banana|frutt|aranc|pera|kiwi/, '🍎', '#f472b6,#be185d'], [/pane|toast|panin|piadin|galletta|gallette|tost/, '🥪', '#fbbf24,#b45309']];
+function emojiFor(d) {
+  const tx = norm(d.nome + ' ' + d.ing.map(i => i.n).join(' ')), x = EMO.find(([re]) => re.test(tx));
+  return x ? { e: x[1], g: `linear-gradient(135deg,${x[2]})` } : { e: '🍽️', g: 'linear-gradient(135deg,#8d99b0,#3a4658)' };
+}
+function fotoBox(d, cls, ...kids) {                  // subito la card colorata, poi la foto appena arriva
+  const f = emojiFor(d), el = h('div', { class: cls, style: `background:${f.g}` }, h('span', { class: 'nu-emo' }, f.e), ...kids);
+  fotoUrl(d).then(u => { if (!u) return; const im = new Image(); im.onload = () => { el.style.background = `url("${u}") center/cover`; el.classList.add('has'); }; im.src = u; }).catch(() => {});
+  return el;
+}
+
 /* ---------- aiuto UI ---------- */
 // replaceChildren non scarta false/null (finirebbero scritti sullo schermo): qui sì
 const put = (el, ...k) => el.replaceChildren(...k.flat(Infinity).filter(x => x != null && x !== false));
@@ -132,61 +179,80 @@ const onPlan = () => location.hash.startsWith('#/nutri');
 const DISCL = 'Piano scritto dal Coach: kcal e prezzi sono stime. Con allergie serie o condizioni mediche chiedi a un dietologo e leggi sempre le etichette.';
 
 /* ---------- Oggi: scheda d'ingresso ---------- */
-export function nutriCard() {
-  const p = piano(), o = new Date().getHours(), v = pastoOra(), d = p?.giorni?.[todayIdx()]?.pasti.find(x => x.pasto === v);
-  return h('div', { class: 'stack', style: 'gap:8px' },
-    h('a', { class: 'card row linkcard', href: '#/nutri', style: 'gap:14px' }, tile('cibo', 20),
-      h('div', { class: 'grow' }, h('h3', {}, 'Piano di cibo'),
-        h('p', { class: 'muted small' }, d ? `${nomePasto(v)}: ${d.nome} · ${d.kcal} kcal` : 'Menu della settimana e lista della spesa, fatti dal Coach')),
-      h('span', { class: 'arrow' }, '›')),
-    h('button', { class: 'btn ghost block', onclick: () => quickSheet() }, `Cosa mangio ${o < 10 ? 'stamattina' : o < 15 ? 'a pranzo' : o < 18 ? 'di spuntino' : 'stasera'}?`));
-}
+const verbo = (v) => ({ colazione: 'stamattina', pranzo: 'a pranzo', spuntino: 'di spuntino', cena: 'stasera' })[v];
 const pastoOra = () => { const o = new Date().getHours(); return o < 10 ? 'colazione' : o < 15 ? 'pranzo' : o < 18 ? 'spuntino' : 'cena'; };
+// Grande scheda in cima a Oggi: «Cosa mangio stasera?»
+export function oraCard() {
+  return h('a', { class: 'nu-cta', href: '#/ora' }, h('div', { class: 'em' }, '🍽️'),
+    h('div', {}, h('h3', {}, `Cosa mangio ${verbo(pastoOra())}?`), h('p', {}, '3 idee con foto, in base alle kcal che ti restano oggi')), h('div', { class: 'go' }, '›'));
+}
+export function nutriCard() {
+  const p = piano(), v = pastoOra(), d = p?.giorni?.[todayIdx()]?.pasti.find(x => x.pasto === v);
+  return h('a', { class: 'card row linkcard', href: '#/nutri', style: 'gap:14px' }, tile('cibo', 20),
+    h('div', { class: 'grow' }, h('h3', {}, 'Piano di cibo'),
+      h('p', { class: 'muted small' }, d ? `${nomePasto(v)}: ${d.nome} · ${d.kcal} kcal` : 'Menu della settimana e lista della spesa, fatti dal Coach')),
+    h('span', { class: 'arrow' }, '›'));
+}
 
 /* ---------- pasto singolo: «cosa mangio adesso?» (senza piano) ---------- */
-export function quickSheet(pasto0) {
-  let pasto = pasto0 || pastoOra(), min = 15, alts = null, err = null, sel = null;
-  const box = h('div', { class: 'stack' }), casa = h('input', { type: 'text', maxlength: 100, placeholder: 'Es. uova, riso, zucchine', 'data-nosound': '' });
-  const k = kcalGiorno(), mangiato = eaten(key());
-  const target = () => {                                    // kcal di questo pasto: la quota, ma tenendo conto di ciò che hai già mangiato (mai sotto ~200)
-    const q = Math.round(k.kcal * QUOTA[pasto] / 10) * 10, resto = k.kcal - mangiato;
-    return Math.max(200, Math.min(q, Math.round(resto / 10) * 10 || q));
-  };
-  const chiedi_ = async () => {
-    if (!aiReady()) { err = 'Serve il Coach per le idee.'; return draw(); }
-    alts = null; err = null; sel = null; draw();
-    const tg = target(), p = prefs();
-    try {
-      const o = await chiedi(SYS, `${vincoli(p)}\n${UNITA}\nProponi 3 idee diverse per ${nomePasto(pasto).toLowerCase()}, ognuna da circa ${tg} kcal (tra ${Math.round(tg * .9)} e ${Math.round(tg * 1.1)}), massimo ${min} minuti${casa.value.trim() ? `, usando se possibile quello che ha in casa: ${casa.value.trim()}` : ''}. Oggi ha già mangiato circa ${mangiato} kcal. Formato: {"piatti":[${PIATTO}, ...3 piatti]}`, 45000);
-      alts = (o.piatti || []).map(x => pulisci(x, pasto)).filter(Boolean);
-      if (!alts.length) throw new Error('Non ho trovato idee. Riprova.');
-    } catch (e) { err = e.message; }
-    draw();
-  };
-  const mangia = (d) => { addMeal(key(), { pasto: d.pasto, txt: d.nome, kcal: d.kcal, p: d.p, c: d.c, g: d.g }); closeSheet(); toast('Segnato in Cibo ✅'); };
-  const dettaglio = () => {
-    const d = sel, st_ = h('div', { class: 'muted' }, 'Preparo i passaggi…');
-    if (aiReady()) passi(d).then(r => { d.passi = r; put(st_, r.map((x, i) => h('div', { class: 'nu-step' }, h('i', {}, String(i + 1)), x))); }).catch(e => { st_.textContent = e.message; });
-    else st_.textContent = '';
-    put(box, h('h2', {}, d.nome), h('p', { class: 'muted small' }, `${d.min} min · ${d.kcal} kcal (stima) · ${d.p} g proteine`),
-      lbl('INGREDIENTI · 1 PERSONA'), ...d.ing.map(i => h('div', { class: 'nu-ing' }, i.n, h('span', {}, qtxt(i.q, i.u)))),
-      lbl('COME SI FA'), st_,
-      h('button', { class: 'btn big block', onclick: () => mangia(d) }, '✓ Ho mangiato questo'),
-      h('button', { class: 'btn ghost block', onclick: () => { sel = null; draw(); } }, 'Indietro'));
-  };
-  function draw() {
-    if (sel) return dettaglio();
-    put(box, h('h2', {}, 'Cosa mangio adesso?'),
-      h('div', { class: 'chips' }, PASTI.map(([v, t]) => chip(t, v === pasto, () => { pasto = v; alts = null; draw(); }))),
-      h('div', { class: 'chips' }, [10, 15, 30].map(m => chip(m + ' min', m === min, () => { min = m; draw(); }))),
-      h('label', { class: 'field' }, 'Cosa hai in casa? (facoltativo)', casa),
-      h('p', { class: 'muted small' }, `Idee da ~${target()} kcal${mangiato ? `, pensando a quello che hai già mangiato oggi (~${fmt(mangiato)} kcal)` : ''}.`),
-      h('button', { class: 'btn big block', onclick: chiedi_ }, alts ? 'Altre idee' : 'Suggeriscimi'),
-      err && h('p', { class: 'muted' }, err),
-      ...(alts || []).map(a => h('button', { class: 'nu-alt', onclick: () => { sel = a; draw(); } }, tile('cibo', 12), h('div', {}, h('b', {}, a.nome), h('span', {}, `${a.min} min`)), h('em', {}, String(a.kcal)))),
-      alts && h('p', { class: 'muted small' }, 'Le kcal sono stime. Mangiare abbastanza conta: niente digiuni.'));
-  }
-  openSheet(box); draw();
+let ora = null;
+export function viewOra({ render, go }) {
+  ora = { pasto: pastoOra(), min: 15, casa: '', casaOn: false, alts: null, err: null, sel: null, tok: 0 };
+  carica({ render, go });
+}
+const resto = () => kcalGiorno().kcal - eaten(key());
+function targetOra() {                                     // kcal di questo pasto: la quota, ma tenendo conto di ciò che hai già mangiato (mai sotto ~200)
+  const k = kcalGiorno(), q = Math.round(k.kcal * QUOTA[ora.pasto] / 10) * 10, r = Math.round(resto() / 10) * 10;
+  return Math.max(200, Math.min(q, r > 0 ? r : q));
+}
+async function carica(ctx) {
+  const o = ora, tok = ++o.tok;
+  if (!aiReady()) { o.err = 'Per le idee serve il Coach.'; return disegnaOra(ctx); }
+  o.alts = null; o.err = null; o.sel = null; disegnaOra(ctx);
+  const tg = targetOra(), p = prefs();
+  try {
+    const r = await chiedi(SYS, `${vincoli(p)}\n${UNITA}\nProponi 3 idee diverse per ${nomePasto(o.pasto).toLowerCase()}, ognuna da circa ${tg} kcal (tra ${Math.round(tg * .9)} e ${Math.round(tg * 1.1)}), massimo ${o.min} minuti${o.casa.trim() ? `, usando se possibile quello che ha in casa: ${o.casa.trim().slice(0, 100)}` : ''}. Oggi ha già mangiato circa ${eaten(key())} kcal. Per ognuna aggiungi "tag" (una sola etichetta tra: Più saziante, Più veloce, Leggero, Più proteine) e "eur" (costo stimato in euro per una persona). Formato: {"piatti":[${PIATTO}, ...3 piatti]}`, 45000);
+    if (tok !== o.tok) return;
+    o.alts = (r.piatti || []).map(x => pulisci(x, o.pasto)).filter(Boolean);
+    if (!o.alts.length) throw new Error('Non ho trovato idee. Riprova.');
+  } catch (e) { if (tok !== o.tok) return; o.err = e.message; }
+  if (location.hash === '#/ora') disegnaOra(ctx);
+}
+function disegnaOra(ctx) {
+  const { render, go } = ctx, o = ora, redo = () => disegnaOra(ctx);
+  if (o.sel) return dettaglioOra(ctx);
+  const k = kcalGiorno(), mangiato = eaten(key()), r = Math.max(0, Math.round(resto() / 10) * 10), pct = Math.min(100, Math.round(mangiato / k.kcal * 100));
+  const now = new Date(), oraTxt = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const casa = h('input', { type: 'text', value: o.casa, maxlength: 100, placeholder: 'Es. uova, riso, zucchine', 'data-nosound': '', oninput: (e) => { o.casa = e.target.value; } });
+  render(
+    h('div', { class: 'row' }, back('#/oggi'), h('div', {}, h('div', { class: 'eyebrow' }, `${GG[todayIdx()]} · ore ${oraTxt}`), h('h1', { class: 'hi' }, `Cosa mangio ${verbo(o.pasto)}?`))),
+    h('div', { class: 'nu-pasti' }, PASTI.map(([v, t]) => h('button', { class: v === o.pasto ? 'on' : '', onclick: () => { o.pasto = v; carica(ctx); } }, h('span', {}, ({ colazione: '🌅', pranzo: '🍝', spuntino: '🍎', cena: '🌙' })[v]), t))),
+    h('div', { class: 'nu-resto' }, h('div', {}, mangiato ? 'Ti restano' : 'Obiettivo di oggi', h('div', {}, h('b', {}, `~${fmt(mangiato ? r : k.kcal)} kcal`))), h('div', { class: 'bar' }, h('i', { style: `width:${pct}%` })), h('span', {}, `su ${fmt(k.kcal)}`)),
+    h('div', { class: 'chips', style: 'margin:12px 0' }, [10, 15, 30].map(m => chip(m + ' min', m === o.min, () => { o.min = m; carica(ctx); })), chip(o.casaOn || o.casa ? '− Cosa ho in casa' : '＋ Cosa ho in casa', false, () => { o.casaOn = !o.casaOn; redo(); })),
+    (o.casaOn || o.casa) && h('div', { class: 'row', style: 'gap:8px;margin-bottom:6px' }, h('div', { class: 'grow' }, casa), h('button', { class: 'btn small', onclick: () => carica(ctx) }, 'Aggiorna')),
+    !o.alts && !o.err && [0, 1, 2].map(() => h('div', { class: 'nu-ph sk' }, h('div', { class: 'im' }), h('div', { class: 'bd' }, h('b', {}, ' '), h('div', { class: 'mt' }, ' ')))),
+    o.err && h('div', { class: 'card stack' }, h('p', {}, o.err), h('button', { class: 'btn small', onclick: () => carica(ctx) }, 'Riprova')),
+    (o.alts || []).map(d => h('button', { class: 'nu-card', onclick: () => { o.sel = d; window.scrollTo(0, 0); redo(); } }, fotoBox(d, 'nu-ph im', h('div', { class: 'kc' }, String(d.kcal), h('small', {}, 'kcal')), d.tag && h('div', { class: 'tg' }, d.tag)),
+      h('div', { class: 'bd' }, h('b', {}, d.nome), h('div', { class: 'mt' }, h('span', {}, `⏱ ${d.min} min`), h('span', {}, `💪 ${d.p} g proteine`), d.eur && h('span', {}, eur(d.eur)))))),
+    o.alts && h('button', { class: 'btn ghost block', style: 'margin-top:12px', onclick: () => carica(ctx) }, 'Altre idee'),
+    o.alts && h('p', { class: 'nu-note' }, 'Foto indicative dal web · kcal e costi stimati. Mangiare abbastanza conta: niente digiuni.'),
+    h('div', { style: 'height:24px' }));
+}
+function dettaglioOra(ctx) {
+  const { render, go } = ctx, o = ora, d = o.sel, redo = () => disegnaOra(ctx);
+  const steps = h('div', { class: 'muted' }, d.passi ? '' : 'Preparo i passaggi…');
+  const draw = (err) => put(steps, d.passi ? d.passi.map((x, i) => h('div', { class: 'nu-step' }, h('i', {}, String(i + 1)), x)) : h('div', { class: 'muted' }, err || 'Preparo i passaggi…'));
+  if (d.passi) draw(); else if (aiReady()) passi(d).then(r => { d.passi = r; if (ora?.sel === d) draw(); }).catch(e => ora?.sel === d && draw(e.message)); else draw('Per i passaggi serve il Coach.');
+  render(
+    h('div', { class: 'nu-hero' }, fotoBox(d, 'nu-ph hi3'), h('button', { class: 'bk', 'aria-label': 'Indietro', onclick: () => { o.sel = null; redo(); } }, '‹')),
+    h('div', { class: 'nu-ttl' }, h('div', { class: 'eyebrow', style: 'text-transform:none' }, `${nomePasto(d.pasto)}${d.tag ? ' · ' + d.tag.toLowerCase() : ''}`), h('h1', { class: 'hi nu-t' }, d.nome)),
+    h('div', { class: 'nu-st3' }, h('div', {}, h('b', {}, d.min + ' min'), h('small', {}, 'Cucina')), h('div', {}, h('b', {}, String(d.kcal)), h('small', {}, 'kcal')), h('div', {}, h('b', {}, d.eur ? eur(d.eur) : d.p + ' g'), h('small', {}, d.eur ? 'Costo' : 'Proteine'))),
+    h('div', { class: 'nu-macros' }, h('div', {}, h('b', {}, d.p + ' g'), 'proteine'), h('div', {}, h('b', {}, d.c + ' g'), 'carbo'), h('div', {}, h('b', {}, d.g + ' g'), 'grassi')),
+    lbl('INGREDIENTI · 1 PERSONA'), d.ing.map(i => h('div', { class: 'nu-ing' }, i.n, h('span', {}, qtxt(i.q, i.u)))),
+    lbl('COME SI FA'), steps,
+    h('div', { style: 'height:110px' }),
+    h('div', { class: 'nu-sticky' }, h('button', { class: 'btn big block', onclick: () => { addMeal(key(), { pasto: d.pasto, txt: d.nome, kcal: d.kcal, p: d.p, c: d.c, g: d.g }); toast('Segnato in Cibo ✅'); go('#/cibo'); } }, '✓ Ho mangiato questo'),
+      h('div', { class: 'nu-note' }, 'Foto indicativa dal web · kcal stimate')));
 }
 
 /* ---------- per il Coach ---------- */
@@ -277,7 +343,7 @@ function viewPiano({ render, go, redo }) {
   const p = piano(), P = prefs(), i = cur == null ? (cur = todayIdx()) : cur, g = p.giorni[i], k = kcalGiorno();
   const tot = g.pasti.reduce((a, x) => a + x.kcal, 0), costi = g.pasti.map(costoPiatto), cs = costi.every(x => x != null) ? costi.reduce((a, x) => a + x, 0) : null;
   const rel = tot / k.kcal, msg = rel < .88 ? ['un po’ sotto l’obiettivo: mangiare abbastanza conta', 'warn'] : rel > 1.12 ? ['un po’ sopra l’obiettivo: nessun dramma', 'warn'] : ['in linea con il tuo obiettivo', 'ok'];
-  const mealCard = (d, idx) => h('div', { class: 'nu-meal' }, h('a', { class: 'nu-main', href: '#/nutri/piatto/' + d.id }, tile(PASTI[idx][2], 14),
+  const mealCard = (d, idx) => h('div', { class: 'nu-meal' }, h('a', { class: 'nu-main', href: '#/nutri/piatto/' + d.id }, fotoBox(d, 'nu-ph nu-thumb'),
     h('div', { class: 'grow' }, h('div', { class: 'nu-mt' }, PASTI[idx][1]), h('b', {}, d.nome), h('div', { class: 'nu-sub' }, `${d.min} min${costi[idx] != null ? ' · ' + eur(costi[idx]) : ''}`)),
     h('div', { class: 'nu-kc' }, String(d.kcal), h('small', {}, 'kcal'))),
     h('button', { class: 'nu-rf', 'aria-label': 'Cambia ' + nomePasto(d.pasto).toLowerCase(), onclick: () => swapSheet(i, d, redo) }, '↻'));
@@ -294,7 +360,7 @@ function viewPiano({ render, go, redo }) {
     h('div', { class: 'nu-tot' }, h('div', {}, h('div', {}, 'Totale del giorno'), h('b', {}, fmt(tot) + ' kcal')), h('div', { class: 'ok ' + msg[1] }, msg[0], cs != null && h('div', { class: 'cc' }, `${eur(cs)} per ${P.persone === 1 ? 'te' : 'una persona'}`))),
     h('div', { class: 'row', style: 'gap:8px;margin-top:10px' }, h('button', { class: 'btn ghost small grow', onclick: (e) => regen(e.currentTarget) }, '↻ Rigenera il giorno'), h('a', { class: 'btn ghost small grow', href: '#/nutri/lista' }, 'Lista della spesa')),
     tip('Tocca un piatto per ricetta e ingredienti. Con ', h('b', {}, '↻'), ' lo cambi quando vuoi: ti propongo 3 alternative.'),
-    h('button', { class: 'btn ghost block', style: 'margin-bottom:8px', onclick: () => quickSheet() }, 'Cosa mangio adesso? (un solo pasto)'),
+    h('a', { class: 'btn ghost block', style: 'margin-bottom:8px', href: '#/ora' }, 'Cosa mangio adesso? (un solo pasto)'),
     h('button', { class: 'btn ghost block', onclick: () => go('#/nutri/nuovo') }, 'Cambia le domande e rifai la settimana'),
     h('p', { class: 'muted small', style: 'margin:10px 0 24px' }, DISCL));
 }
@@ -345,6 +411,7 @@ function viewPiatto({ render, go, id }) {
   }
   render(
     h('div', { class: 'row' }, back('#/nutri'), h('div', {}, h('div', { class: 'eyebrow' }, `${nomePasto(d.pasto)} · ${GG[di].toLowerCase()}`), h('h1', { class: 'hi nu-t' }, d.nome))),
+    fotoBox(d, 'nu-ph nu-banner'),
     h('div', { class: 'stats3', style: 'margin-top:10px' },
       h('div', { class: 'st' }, tile('tempo', 14), h('b', {}, d.min + ' min'), h('small', {}, 'Cucina')),
       h('div', { class: 'st' }, tile('kcal', 14), h('b', {}, String(d.kcal)), h('small', {}, 'kcal')),

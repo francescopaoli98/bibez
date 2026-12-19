@@ -232,7 +232,7 @@ export function viewCibo({ render, go, k = key() }) {
       voiceMode() && h('button', { class: 'iconbtn', 'aria-label': 'Detta', onclick: () => addSheet(k, null, { done: redraw, mic: true }) }, icon('mic')),
       h('button', { class: 'iconbtn ac', 'aria-label': 'Foto', onclick: () => addSheet(k, null, { done: redraw, cam: true }) }, icon('foto'))),
     h('a', { class: 'btn ghost block', href: '#/nutri' }, 'Piano di cibo e lista della spesa'),
-    h('button', { class: 'btn block', onclick: () => import('./nutri.js').then(m => m.quickSheet()) }, 'Cosa mangio adesso?'),
+    h('a', { class: 'btn block', href: '#/ora' }, 'Cosa mangio adesso?'),
     tip('Il Coach stima le kcal da testo o foto del piatto. Sono stime, non bilance: correggi tu se serve. Chiedigli anche cosa mangiare: sa cosa hai fatto oggi.'),
     h('div', { style: 'height:20px' }));
 }

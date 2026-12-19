@@ -18,7 +18,7 @@ import { remindersCard } from './reminders.js';
 import { loadCardio, viewCardio, playCardio, stopCardio, cardioSub } from './cardio.js';
 import { loadRisveglio, viewRisveglio, viewRisveglioInfo, risvegliPresets, routine, routineMin, autoPreset, presetName, defaultPreset, doneToday, weekMornings, SOLE } from './risveglio.js';
 import { viewGiorno, viewDiario, viewCibo, viewPrima, giornoCard, cibiCard } from './diario.js';
-import { viewNutri, nutriCard } from './nutri.js';
+import { viewNutri, viewOra, nutriCard, oraCard } from './nutri.js';
 import * as Chats from './chats.js';
 import { voiceMode, startVoice } from './voice.js';
 import { coachSystem, parseReply, normChanges, applyChanges, undoChanges, addMemory } from './coach.js';
@@ -130,6 +130,7 @@ const ROUTES = { oggi: viewOggi, scheda: viewScheda, esercizi: viewEsercizi, coa
                  schede: viewSchede, profilo: viewProfilo, allenamento: viewAllenamento, benvenuto: viewOnboarding, guida: viewGuida,
                  giorno: () => viewGiorno({ render, go }), diario: () => viewDiario({ render, go }), prima: () => viewPrima({ render, go }),
                  cibo: (sub) => viewCibo({ render, go, k: /^\d{4}-\d\d-\d\d$/.test(sub || '') ? sub : undefined }),
+                 ora: () => viewOra({ render, go }),
                  nutri: (sub, sub2) => viewNutri({ render, go, sub, sub2 }),
                  cardio: (sub, sub2) => viewCardio({ render, go, LIB, sub, sub2 }),
                  cardioplay: (sub, sub2) => sub === 'corsa' ? playCardio({ render, go, keepAwake, LIB, mode: 'corsa', week: +sub2 || 1 })
@@ -616,6 +617,7 @@ function viewOggi() {
     h('div', { class: 'row between' },
       h('div', {}, h('div', { class: 'eyebrow' }, `${saluto()} · ${oggiTxt()}`), h('h1', { class: 'hi' }, utente() ? 'Ciao ' + utente() : 'Ciao')),
       h('div', { class: 'row', style: 'gap:8px' }, helpBtn('oggi'), gear())),
+    !S.session && oraCard(),
     ...(!S.session ? reminderCards() : []),
     !S.session && giornoCard(),
     new Date().getHours() < 12 && risvegliCard(),
