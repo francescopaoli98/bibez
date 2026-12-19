@@ -71,7 +71,7 @@ async function boot() {
   catch { render(h('p', { class: 'err' }, 'Impossibile caricare gli esercizi.')); return; }
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('sw.js').then(r => { r.update(); navigator.serviceWorker.ready.then(x => setTimeout(() => x.active?.postMessage('prefetch'), 4000)); }).catch(() => {});
     // c'è una versione nuova: ricarico da solo appena si può (non durante un allenamento)
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) needReload = true; });
   }
