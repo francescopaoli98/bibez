@@ -36,6 +36,7 @@ const DEFAULT = {
   prima: [],                // foto e misure «prima/dopo» [{id,date,kg,vita,img}] (restano cifrate sul telefono)
   giorno: { ora: '17:30' }, // quando compare il riepilogo del giorno
   corsa: { w: 1, done: {} }, // corsa a intervalli: settimana corrente e sessioni fatte per settimana
+  nutri: null,              // Nutrizionista: {prefs, piano:{giorni:[{pasti:[piatto×4]}]}, done, mio (prezzi tuoi), cat (prezzi stimati), mai}
   schede: [],               // tutte le schede [{id, nome, tipo:'palestra'|'casa'|'misto', on, plan, next}]
   sel: null,                // id della scheda caricata in S.plan
   planBackup: null,         // scheda prima dell'ultima modifica del coach (per annullare)

@@ -5,6 +5,7 @@ import { targets } from './nutrition.js';
 import { topics } from './chats.js';
 import { coachLine } from './salute.js';
 import { coachDiario } from './diario.js';
+import { coachNutri } from './nutri.js';
 
 export function coachSystem(lib) {
   const p = S.profile;
@@ -26,6 +27,7 @@ ${plan}
 ${coachLine(p.salute)}
 
 ${coachDiario()}
+${coachNutri()}
 
 ULTIMI ALLENAMENTI:
 ${rec}

@@ -22,6 +22,8 @@ const longDay = (k) => { const [y, m, d] = k.split('-').map(Number); const dt = 
 export const dget = (k) => S.diario?.[k] || { m: [], acqua: 0 };
 const dset = (k) => { S.diario = S.diario || {}; return (S.diario[k] ||= { m: [], acqua: 0 }); };
 const sum = (m, f) => m.reduce((a, x) => a + (+x[f] || 0), 0);
+// segna un pasto nel diario (usato anche dal Nutrizionista)
+export function addMeal(k, m) { dset(k).m.push({ id: 'm' + Date.now().toString(36), ...m }); save(); }
 export const eaten = (k) => sum(dget(k).m, 'kcal');
 export const acts = (k) => (S.history || []).filter(w => dayOf(w.date) === k);
 const exKcal = (k) => acts(k).reduce((a, w) => a + (w.kcal || 0), 0);
@@ -229,6 +231,8 @@ export function viewCibo({ render, go, k = key() }) {
     h('div', { class: 'dg-add' }, h('button', { class: 'dg-inp', onclick: () => addSheet(k, null, { done: redraw }) }, 'Scrivi o detta cosa hai mangiato…'),
       voiceMode() && h('button', { class: 'iconbtn', 'aria-label': 'Detta', onclick: () => addSheet(k, null, { done: redraw, mic: true }) }, icon('mic')),
       h('button', { class: 'iconbtn ac', 'aria-label': 'Foto', onclick: () => addSheet(k, null, { done: redraw, cam: true }) }, icon('foto'))),
+    h('a', { class: 'btn ghost block', href: '#/nutri' }, 'Piano di cibo e lista della spesa'),
+    h('button', { class: 'btn block', onclick: () => import('./nutri.js').then(m => m.quickSheet()) }, 'Cosa mangio adesso?'),
     tip('Il Coach stima le kcal da testo o foto del piatto. Sono stime, non bilance: correggi tu se serve. Chiedigli anche cosa mangiare: sa cosa hai fatto oggi.'),
     h('div', { style: 'height:20px' }));
 }
